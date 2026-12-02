@@ -26,6 +26,7 @@ export const bansStrings: Record<BansKey, string> = {
   banExemptHint: "IPs/CIDRs that are never banned automatically (office, monitoring …)",
   banNatWarn: "Where many users share one public IP (corporate or carrier NAT), legitimate users can be banned together. Don't set the threshold too low.",
   activeBans: "Banned IPs",
+  searchBans: "Search IP or reason",
   noBans: "No banned IPs",
   noBansDesc: "IPs banned automatically or manually appear here.",
   addBan: "Ban IP",

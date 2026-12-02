@@ -25,6 +25,7 @@ export const koBans = {
   banExemptHint: "자동 차단하지 않을 IP/CIDR (사무실, 모니터링 서버 등)",
   banNatWarn: "여러 사용자가 하나의 공인 IP를 쓰는 환경(회사·통신사 NAT)에서는 정상 사용자도 함께 차단될 수 있습니다. 기준을 너무 낮추지 마세요.",
   activeBans: "차단 중인 IP",
+  searchBans: "IP 또는 사유 검색",
   noBans: "차단된 IP가 없습니다",
   noBansDesc: "자동으로 차단되거나 수동으로 차단한 IP가 여기에 표시됩니다.",
   addBan: "IP 차단",

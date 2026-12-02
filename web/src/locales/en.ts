@@ -132,7 +132,7 @@ export const en: Record<keyof typeof ko, string> = {
   emergencyOffDesc: "Every visitor will pass straight through without waiting. A sudden surge may hit your upstream hard.", deleteRoomTitle: "Delete access queue",
   // rate limits
   rateLimitsDesc: "Cap requests per second and concurrent connections per IP to protect your upstream from abuse.",
-  addRateLimit: "Add policy", editRateLimit: "Edit policy", viewRateLimit: "View policy", rateLimitSheetDesc: "Set the thresholds, the response status and exempt ranges.",
+  addRateLimit: "Add policy", editRateLimit: "Edit policy", viewRateLimit: "View policy", rateLimitSheetDesc: "Set the thresholds, the response status and exempt ranges.", searchRateLimits: "Search rate limit policies",
   noRateLimits: "No rate limit policies", noRateLimitsDesc: "Create a policy and attach it to a proxy host. Start in observe mode to see the impact first.",
   rpsLimit: "Requests / s", burst: "Burst", maxConn: "Connections", mode: "Mode", dryRunBadge: "Observe", enforcing: "Enforce · {code}", exemptN: "{n} exempt ranges",
   deleteRateLimitTitle: "Delete policy", inUseWarn: "Used by {n} host(s). Deleting may detach it from those hosts or be refused.",
@@ -152,7 +152,7 @@ export const en: Record<keyof typeof ko, string> = {
   basicAuthUsers: "Basic auth users", basicAuthDesc: "Adding users prompts visitors with a browser login dialog.", username: "Username", keepPassword: "Leave blank to keep current password",
   addUser: "Add user", basicAuthWarn: "With 'All rules' and no allowed IPs, nobody can get in.",
   // certificates
-  certsDesc: "Upload TLS certificates or issue and auto-renew them with Let's Encrypt (ACME).", uploadCert: "Upload certificate", issueAcme: "Issue with ACME",
+  certsDesc: "Upload TLS certificates or issue and auto-renew them with Let's Encrypt (ACME).", uploadCert: "Upload certificate", issueAcme: "Issue with ACME", searchCerts: "Search certificates",
   noCerts: "No certificates", noCertsDesc: "Upload one or get a free certificate from Let's Encrypt.", expires: "Expires", autoRenew: "Auto-renew",
   selfSigned: "Self-signed", custom: "Uploaded", certValid: "Valid", certPending: "Issuing", certError: "Error", expiringSoon: "Expiring soon",
   renewNow: "Renew now", renewStarted: "Renewal started", certDeleted: "Certificate deleted", certUploaded: "Certificate uploaded",

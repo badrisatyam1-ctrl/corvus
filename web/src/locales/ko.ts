@@ -130,7 +130,7 @@ export const ko = {
   emergencyOffDesc: "해제하면 모든 방문자가 대기 없이 곧바로 통과합니다. 트래픽이 급증하면 업스트림에 부하가 몰릴 수 있습니다.", deleteRoomTitle: "접속 대기열 삭제",
   // rate limits
   rateLimitsDesc: "IP별 초당 요청 수와 동시 연결 수를 제한해 과도한 요청으로부터 업스트림을 보호합니다.",
-  addRateLimit: "정책 추가", editRateLimit: "정책 편집", viewRateLimit: "정책 보기", rateLimitSheetDesc: "임계값을 넘는 요청에 반환할 상태 코드와 예외 대역을 설정합니다.",
+  addRateLimit: "정책 추가", editRateLimit: "정책 편집", viewRateLimit: "정책 보기", rateLimitSheetDesc: "임계값을 넘는 요청에 반환할 상태 코드와 예외 대역을 설정합니다.", searchRateLimits: "Rate Limit 정책 검색",
   noRateLimits: "Rate Limit 정책이 없습니다", noRateLimitsDesc: "정책을 만든 뒤 프록시 호스트에 연결하세요. 처음에는 관찰 모드로 영향을 확인할 수 있습니다.",
   rpsLimit: "초당 요청 수", burst: "버스트", maxConn: "동시 연결", mode: "모드", dryRunBadge: "관찰 모드", enforcing: "차단 · {code}", exemptN: "예외 대역 {n}건",
   deleteRateLimitTitle: "정책 삭제", inUseWarn: "{n}개 호스트가 사용 중입니다. 삭제하면 해당 호스트에서 정책이 해제되거나 삭제가 거부될 수 있습니다.",
@@ -150,7 +150,7 @@ export const ko = {
   basicAuthUsers: "Basic 인증 사용자", basicAuthDesc: "사용자를 추가하면 브라우저 로그인 창으로 인증합니다.", username: "사용자명", keepPassword: "비워 두면 기존 비밀번호 유지",
   addUser: "사용자 추가", basicAuthWarn: "'모두 충족'에서 허용 IP가 비어 있으면 아무도 접근할 수 없습니다.",
   // certificates
-  certsDesc: "TLS 인증서를 업로드하거나 Let's Encrypt(ACME)로 자동 발급·갱신합니다.", uploadCert: "인증서 업로드", issueAcme: "ACME 발급",
+  certsDesc: "TLS 인증서를 업로드하거나 Let's Encrypt(ACME)로 자동 발급·갱신합니다.", uploadCert: "인증서 업로드", issueAcme: "ACME 발급", searchCerts: "인증서 검색",
   noCerts: "인증서가 없습니다", noCertsDesc: "인증서를 업로드하거나 Let's Encrypt로 무료 발급받으세요.", expires: "만료일", autoRenew: "자동 갱신",
   selfSigned: "자체 서명", custom: "업로드", certValid: "정상", certPending: "발급 중", certError: "오류", expiringSoon: "만료 임박",
   renewNow: "지금 갱신", renewStarted: "갱신을 시작했습니다", certDeleted: "인증서를 삭제했습니다", certUploaded: "인증서를 업로드했습니다",

@@ -26,6 +26,7 @@ export const bansStrings: Record<BansKey, string> = {
   banExemptHint: "自動ブロックしない IP/CIDR（オフィス、監視サーバーなど）",
   banNatWarn: "複数のユーザーが 1 つのグローバル IP を共有する環境（企業・キャリア NAT）では、正規ユーザーも一緒にブロックされる可能性があります。しきい値を低くしすぎないでください。",
   activeBans: "ブロック中の IP",
+  searchBans: "IP または理由を検索",
   noBans: "ブロック中の IP はありません",
   noBansDesc: "自動または手動でブロックした IP がここに表示されます。",
   addBan: "IP をブロック",

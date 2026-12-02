@@ -26,6 +26,7 @@ export const bansStrings: Record<BansKey, string> = {
   banExemptHint: "IP/CIDR que nunca se bloquean automáticamente (oficina, monitorización…)",
   banNatWarn: "Si muchos usuarios comparten una IP pública (NAT corporativo o del operador), pueden bloquearse también usuarios legítimos. No fije un umbral demasiado bajo.",
   activeBans: "IP bloqueadas",
+  searchBans: "Buscar IP o motivo",
   noBans: "No hay IP bloqueadas",
   noBansDesc: "Aquí aparecen las IP bloqueadas automática o manualmente.",
   addBan: "Bloquear IP",

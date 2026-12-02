@@ -26,6 +26,7 @@ export const bansStrings: Record<BansKey, string> = {
   banExemptHint: "IPs/CIDRs, die nie automatisch gesperrt werden (Büro, Monitoring …)",
   banNatWarn: "Wenn sich viele Nutzer eine öffentliche IP teilen (Firmen- oder Provider-NAT), können auch legitime Nutzer mitgesperrt werden. Setzen Sie den Schwellenwert nicht zu niedrig.",
   activeBans: "Gesperrte IPs",
+  searchBans: "IP oder Grund suchen",
   noBans: "Keine gesperrten IPs",
   noBansDesc: "Automatisch oder manuell gesperrte IPs werden hier angezeigt.",
   addBan: "IP sperren",

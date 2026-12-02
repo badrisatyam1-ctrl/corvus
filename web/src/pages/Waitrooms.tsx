@@ -35,7 +35,7 @@ export default function Waitrooms() {
   const open = (w?: Waitroom) => { setError(null); setEditing({ id: w?.id ?? null, form: w ? pick(w) : { ...blank } }); };
 
   const save = async () => {
-    if (!editing) return;
+    if (!editing || !can) return;
     const r = await run(() => (editing.id ? api.put(`/api/waitrooms/${editing.id}`, editing.form) : api.post("/api/waitrooms", editing.form)), { success: t("savedDeployed") });
     if (r !== undefined) { setEditing(null); refreshAll(); }
   };
@@ -81,7 +81,8 @@ export default function Waitrooms() {
                     </div>
                   </div>
                   <RowMenu items={[
-                    { label: t("edit"), icon: Pencil, onSelect: () => open(w) },
+                    { label: t("edit"), icon: Pencil, hidden: !can, onSelect: () => open(w) },
+                    { label: t("viewRoom"), icon: Eye, hidden: can, onSelect: () => open(w) },
                     { label: t("previewWaitPage"), icon: Eye, onSelect: () => preview(w) },
                     { label: t("turnOn"), icon: Power, hidden: w.enabled, onSelect: () => setEnabled(w, true) },
                     { label: t("emergencyOff"), icon: PowerOff, hidden: !w.enabled, onSelect: () => setReleasing(w) },
@@ -110,7 +111,7 @@ export default function Waitrooms() {
                     <Button size="sm" variant="primary" onClick={() => setEnabled(w, true)}><Power className="h-3.5 w-3.5" />{t("turnOn")}</Button>
                   ))}
                   <Button size="sm" variant="ghost" onClick={() => preview(w)}><Eye className="h-3.5 w-3.5" />{t("previewWaitPage")}</Button>
-                  {can && <Button size="sm" variant="ghost" onClick={() => open(w)}>{t("edit")}</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => open(w)}>{can ? t("edit") : t("viewRoom")}</Button>
                 </div>
               </Card>
             );
@@ -118,10 +119,12 @@ export default function Waitrooms() {
         </div>
       )}
 
-      <Sheet open={!!editing} onOpenChange={(o) => !o && setEditing(null)} onSubmit={save} title={editing?.id ? t("editRoom") : t("addRoom")} description={t("roomSheetDesc")}
-        footer={<><Button onClick={() => setEditing(null)}>{t("cancel")}</Button><Button type="submit" variant="primary" loading={busy}>{t("saveAndDeploy")}</Button></>}>
+      <Sheet open={!!editing} onOpenChange={(o) => !o && setEditing(null)} onSubmit={save} title={!can ? t("viewRoom") : editing?.id ? t("editRoom") : t("addRoom")} description={t("roomSheetDesc")}
+        footer={!can ? <Button onClick={() => setEditing(null)}>{t("close")}</Button> : <><Button onClick={() => setEditing(null)}>{t("cancel")}</Button><Button type="submit" variant="primary" loading={busy}>{t("saveAndDeploy")}</Button></>}>
         {f && (<>
+          {!can && <div className="px-6 pt-5"><Callout tone="neutral" icon={Eye}>{t("readOnlyNotice")}</Callout></div>}
           {error && <div className="px-6 pt-5"><ErrorBox error={error} /></div>}
+          <fieldset disabled={!can} className="min-w-0">
           <FormSection title={t("secBasic")}>
             <IdField label={t("roomName")} required hint={editing?.id ? t("roomNameImmutable") : t("roomNameHint")} error={fieldErr(error, "name")}>
               {(id) => <Input id={id} className="font-mono" value={f.name} disabled={!!editing?.id} onChange={(e) => set({ name: e.target.value.toLowerCase() })} placeholder="main-sale" invalid={!!fieldErr(error, "name")} />}
@@ -160,6 +163,7 @@ export default function Waitrooms() {
             </Field>
             <Callout tone={f.fail_mode === "open" ? "info" : "warn"}>{f.fail_mode === "open" ? t("failOpenDesc") : t("failClosedDesc")}</Callout>
           </FormSection>
+          </fieldset>
         </>)}
       </Sheet>
 

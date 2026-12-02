@@ -18,3 +18,16 @@ export function daysUntil(iso: string | undefined, now = Date.now()): number | n
   const t = Date.parse(iso);
   return Number.isNaN(t) ? null : Math.floor((t - now) / 86400000);
 }
+
+export function fmtDateTime(iso: string | number | undefined, locale: string): string {
+  if (iso == null || iso === "") return "–";
+  const d = typeof iso === "number" ? new Date(iso) : new Date(iso);
+  if (Number.isNaN(d.getTime())) return "–";
+  return d.toLocaleString(locale, { dateStyle: "medium", timeStyle: "medium" });
+}
+
+export function fmtClock(ms: number, seconds = true): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}${seconds ? ":" + p(d.getSeconds()) : ""}`;
+}

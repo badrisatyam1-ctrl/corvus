@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { daysUntil, relTime } from "../src/lib/time.ts";
+import { daysUntil, fmtClock, fmtDateTime, relTime } from "../src/lib/time.ts";
 
 const now = Date.parse("2026-01-01T00:00:00Z");
 const at = (ms) => new Date(now + ms).toISOString();
@@ -57,5 +57,25 @@ describe("daysUntil", () => {
     assert.equal(daysUntil(at(1 * DAY), now), 1);
     assert.equal(daysUntil(at(1.5 * DAY), now), 1);
     assert.equal(daysUntil(at(-1 * HOUR), now), -1);
+  });
+});
+
+describe("fmtClock", () => {
+  it("formats zero-padded local time with optional seconds", () => {
+    const ms = new Date(2026, 0, 2, 3, 4, 5).getTime();
+    assert.equal(fmtClock(ms), "03:04:05");
+    assert.equal(fmtClock(ms, false), "03:04");
+  });
+});
+
+describe("fmtDateTime", () => {
+  it("handles missing and invalid values", () => {
+    assert.equal(fmtDateTime(undefined, "en-US"), "–");
+    assert.equal(fmtDateTime("", "en-US"), "–");
+    assert.equal(fmtDateTime("nope", "en-US"), "–");
+  });
+  it("treats an ISO string and milliseconds as the same instant", () => {
+    const iso = "2026-01-02T03:04:05.000Z";
+    assert.equal(fmtDateTime(iso, "en-US"), fmtDateTime(Date.parse(iso), "en-US"));
   });
 });

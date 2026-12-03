@@ -1,9 +1,18 @@
 package auth
 
 import (
+	"net/url"
 	"testing"
 	"time"
 )
+
+func TestTOTPURL(t *testing.T) {
+	u, err := url.Parse(TOTPURL("Corvus", "alice@example.com", "JBSWY3DPEHPK3PXP"))
+	if err != nil { t.Fatal(err) }
+	if u.Scheme != "otpauth" || u.Host != "totp" || u.Query().Get("issuer") != "Corvus" || u.Query().Get("digits") != "6" {
+		t.Fatalf("unexpected TOTP URL: %s", u)
+	}
+}
 
 func TestTOTPRFC6238(t *testing.T) {
 	// RFC 6238 appendix B, SHA1 secret "12345678901234567890" (6-digit truncation of the published 8-digit values).

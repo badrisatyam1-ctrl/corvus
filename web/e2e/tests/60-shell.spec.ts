@@ -19,7 +19,13 @@ function totp(secret: string, at = Date.now()) {
 }
 
 async function typeCode(page: Page, scope: ReturnType<Page["getByRole"]>, code: string) {
-  await scope.getByRole("group", { name: "Verification code" }).getByRole("textbox").first().focus();
+  const boxes = scope.getByRole("group", { name: "Verification code" }).getByRole("textbox");
+  await expect.poll(async () => {
+    const values = await boxes.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+    const enabled = await boxes.evaluateAll((els) => els.every((el) => !(el as HTMLInputElement).disabled));
+    return enabled && values.every((value) => value === "");
+  }, { message: "verification code inputs are cleared and enabled before typing" }).toBe(true);
+  await boxes.first().focus();
   await page.keyboard.type(code);
 }
 

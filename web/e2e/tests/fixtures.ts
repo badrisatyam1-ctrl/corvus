@@ -204,10 +204,20 @@ export const row = (page: Page, text: string | RegExp) => page.getByRole("main")
 /** Opens the "Actions" menu of a row with the keyboard and picks an item with arrow keys + Enter. */
 export async function rowAction(page: Page, rowText: string | RegExp, item: string | RegExp) {
   const trigger = row(page, rowText).getByRole("button", { name: "Actions" });
-  await trigger.focus();
-  await page.keyboard.press("Enter");
   const menu = page.getByRole("menu");
-  await expect(menu).toBeVisible();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(trigger).toBeEnabled();
+    await trigger.focus();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press("Enter");
+    try {
+      await expect(menu).toBeVisible({ timeout: 1500 });
+      break;
+    } catch (error) {
+      if (attempt === 1) throw error;
+      await page.keyboard.press("Escape").catch(() => undefined);
+    }
+  }
   const target = menu.getByRole("menuitem", { name: item });
   await expect(target).toBeVisible();
   for (let i = 0; i < 12; i++) {

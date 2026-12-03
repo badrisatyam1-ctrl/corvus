@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fmtBytes, fmtCompact, fmtMs, fmtNum, fmtUptime, toMs } from "../src/lib/units.ts";
+import { fmtClock, fmtDateTime } from "../src/lib/utils.ts";
+
+describe("fmtClock", () => {
+  it("formats clock values with and without seconds", () => {
+    const ms = new Date(2026, 0, 2, 3, 4, 5).getTime();
+    assert.equal(fmtClock(ms), "03:04:05");
+    assert.equal(fmtClock(ms, false), "03:04");
+  });
+});
+
+describe("fmtDateTime", () => {
+  it("returns a dash for missing and invalid timestamps", () => {
+    assert.equal(fmtDateTime(undefined, "en"), "–");
+    assert.equal(fmtDateTime("not-a-date", "en"), "–");
+  });
+});
 
 describe("toMs", () => {
   it("treats numbers <= 1e12 as seconds and converts to milliseconds", () => {

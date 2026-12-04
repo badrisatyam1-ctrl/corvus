@@ -23,6 +23,7 @@ const pick = (w: Waitroom): Form => ({
 export default function Waitrooms() {
   const { t } = useI18n();
   const { can } = useCan();
+  const ro = !can;
   const rooms = useResource<Waitroom[]>("/api/waitrooms", { poll: 4000 });
   const hosts = useResource<ProxyHost[]>("/api/proxy-hosts");
   const [editing, setEditing] = useState<{ id: number | null; form: Form } | null>(null);
@@ -35,7 +36,7 @@ export default function Waitrooms() {
   const open = (w?: Waitroom) => { setError(null); setEditing({ id: w?.id ?? null, form: w ? pick(w) : { ...blank } }); };
 
   const save = async () => {
-    if (!editing) return;
+    if (!editing || ro) return;
     const r = await run(() => (editing.id ? api.put(`/api/waitrooms/${editing.id}`, editing.form) : api.post("/api/waitrooms", editing.form)), { success: t("savedDeployed") });
     if (r !== undefined) { setEditing(null); refreshAll(); }
   };
@@ -74,7 +75,7 @@ export default function Waitrooms() {
               <Card key={w.id} className={cn("flex flex-col p-4 transition-colors hover:border-line-strong animate-rise", !w.enabled && "opacity-90")}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2"><h3 className="truncate font-mono text-sm font-semibold">{w.name}</h3></div>
+                    <div className="flex items-center gap-2"><button type="button" onClick={() => open(w)} className="block min-w-0 truncate text-left font-mono text-sm font-semibold text-fg hover:text-brand">{w.name}</button></div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {w.enabled ? <Badge tone="ok" dot>{t("roomActive")}</Badge> : <Badge tone="warn" dot>{t("roomReleasedBadge")}</Badge>}
                       <Badge tone={w.fail_mode === "open" ? "neutral" : "danger"}>{w.fail_mode === "open" ? "fail-open" : "fail-closed"}</Badge>
@@ -118,10 +119,12 @@ export default function Waitrooms() {
         </div>
       )}
 
-      <Sheet open={!!editing} onOpenChange={(o) => !o && setEditing(null)} onSubmit={save} title={editing?.id ? t("editRoom") : t("addRoom")} description={t("roomSheetDesc")}
-        footer={<><Button onClick={() => setEditing(null)}>{t("cancel")}</Button><Button type="submit" variant="primary" loading={busy}>{t("saveAndDeploy")}</Button></>}>
+      <Sheet open={!!editing} onOpenChange={(o) => !o && setEditing(null)} onSubmit={save} title={ro ? t("viewRoom") : editing?.id ? t("editRoom") : t("addRoom")} description={t("roomSheetDesc")}
+        footer={ro ? <Button onClick={() => setEditing(null)}>{t("close")}</Button> : <><Button onClick={() => setEditing(null)}>{t("cancel")}</Button><Button type="submit" variant="primary" loading={busy}>{t("saveAndDeploy")}</Button></>}>
         {f && (<>
+          {ro && <div className="px-6 pt-5"><Callout tone="neutral" icon={Eye}>{t("readOnlyNotice")}</Callout></div>}
           {error && <div className="px-6 pt-5"><ErrorBox error={error} /></div>}
+          <fieldset disabled={ro} className="min-w-0">
           <FormSection title={t("secBasic")}>
             <IdField label={t("roomName")} required hint={editing?.id ? t("roomNameImmutable") : t("roomNameHint")} error={fieldErr(error, "name")}>
               {(id) => <Input id={id} className="font-mono" value={f.name} disabled={!!editing?.id} onChange={(e) => set({ name: e.target.value.toLowerCase() })} placeholder="main-sale" invalid={!!fieldErr(error, "name")} />}
@@ -160,6 +163,7 @@ export default function Waitrooms() {
             </Field>
             <Callout tone={f.fail_mode === "open" ? "info" : "warn"}>{f.fail_mode === "open" ? t("failOpenDesc") : t("failClosedDesc")}</Callout>
           </FormSection>
+          </fieldset>
         </>)}
       </Sheet>
 

@@ -74,7 +74,7 @@ export default function Waitrooms() {
               <Card key={w.id} className={cn("flex flex-col p-4 transition-colors hover:border-line-strong animate-rise", !w.enabled && "opacity-90")}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2"><h3 className="truncate font-mono text-sm font-semibold">{w.name}</h3></div>
+                    <div className="flex items-center gap-2"><button type="button" onClick={() => open(w)} className="truncate font-mono text-left text-sm font-semibold hover:text-brand">{w.name}</button></div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {w.enabled ? <Badge tone="ok" dot>{t("roomActive")}</Badge> : <Badge tone="warn" dot>{t("roomReleasedBadge")}</Badge>}
                       <Badge tone={w.fail_mode === "open" ? "neutral" : "danger"}>{w.fail_mode === "open" ? "fail-open" : "fail-closed"}</Badge>
@@ -82,7 +82,6 @@ export default function Waitrooms() {
                   </div>
                   <RowMenu items={[
                     { label: t("edit"), icon: Pencil, hidden: !can, onSelect: () => open(w) },
-                    { label: t("viewRoom"), icon: Eye, hidden: can, onSelect: () => open(w) },
                     { label: t("previewWaitPage"), icon: Eye, onSelect: () => preview(w) },
                     { label: t("turnOn"), icon: Power, hidden: w.enabled, onSelect: () => setEnabled(w, true) },
                     { label: t("emergencyOff"), icon: PowerOff, hidden: !w.enabled, onSelect: () => setReleasing(w) },

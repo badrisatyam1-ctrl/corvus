@@ -125,44 +125,44 @@ export default function Waitrooms() {
           {ro && <div className="px-6 pt-5"><Callout tone="neutral" icon={Eye}>{t("readOnlyNotice")}</Callout></div>}
           {error && <div className="px-6 pt-5"><ErrorBox error={error} /></div>}
           <fieldset disabled={ro} className="min-w-0">
-          <FormSection title={t("secBasic")}>
-            <IdField label={t("roomName")} required hint={editing?.id ? t("roomNameImmutable") : t("roomNameHint")} error={fieldErr(error, "name")}>
-              {(id) => <Input id={id} className="font-mono" value={f.name} disabled={!!editing?.id} onChange={(e) => set({ name: e.target.value.toLowerCase() })} placeholder="main-sale" invalid={!!fieldErr(error, "name")} />}
-            </IdField>
-            <SwitchRow label={t("enabled")} description={t("roomDisabledNote")} checked={f.enabled} onChange={(v) => set({ enabled: v })} />
-          </FormSection>
+            <FormSection title={t("secBasic")}>
+              <IdField label={t("roomName")} required hint={editing?.id ? t("roomNameImmutable") : t("roomNameHint")} error={fieldErr(error, "name")}>
+                {(id) => <Input id={id} className="font-mono" value={f.name} disabled={!!editing?.id} onChange={(e) => set({ name: e.target.value.toLowerCase() })} placeholder="main-sale" invalid={!!fieldErr(error, "name")} />}
+              </IdField>
+              <SwitchRow label={t("enabled")} description={t("roomDisabledNote")} checked={f.enabled} onChange={(v) => set({ enabled: v })} />
+            </FormSection>
 
-          <FormSection title={t("secCapacity")} description={t("secCapacityDesc")}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <IdField label={t("capacity")} required error={fieldErr(error, "capacity")}>{(id) => <NumberInput id={id} min={1} value={f.capacity} onChange={(v) => set({ capacity: v })} suffix={t("unitPeople")} />}</IdField>
-              <IdField label={t("admitRate")} hint={t("admitRateHint")} error={fieldErr(error, "admit_rate")}>{(id) => <NumberInput id={id} min={0} value={f.admit_rate} onChange={(v) => set({ admit_rate: v })} suffix={t("unitPerSec")} />}</IdField>
-            </div>
-          </FormSection>
+            <FormSection title={t("secCapacity")} description={t("secCapacityDesc")}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <IdField label={t("capacity")} required error={fieldErr(error, "capacity")}>{(id) => <NumberInput id={id} min={1} value={f.capacity} onChange={(v) => set({ capacity: v })} suffix={t("unitPeople")} />}</IdField>
+                <IdField label={t("admitRate")} hint={t("admitRateHint")} error={fieldErr(error, "admit_rate")}>{(id) => <NumberInput id={id} min={0} value={f.admit_rate} onChange={(v) => set({ admit_rate: v })} suffix={t("unitPerSec")} />}</IdField>
+              </div>
+            </FormSection>
 
-          <FormSection title={t("secTiming")} description={t("secTimingDesc")}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <IdField label={t("activeTTL")} hint={t("activeTTLHint")} error={fieldErr(error, "active_ttl")}>{(id) => <NumberInput id={id} min={1} value={f.active_ttl} onChange={(v) => set({ active_ttl: v })} suffix={t("unitSec")} />}</IdField>
-              <IdField label={t("refresh")} hint={t("refreshHint", { n: Math.floor((f.active_ttl || 0) / 2) })} error={fieldErr(error, "refresh") ?? (refreshTooHigh ? t("refreshTooHigh") : undefined)}>{(id) => <NumberInput id={id} min={1} value={f.refresh} onChange={(v) => set({ refresh: v })} suffix={t("unitSec")} />}</IdField>
-              <IdField label={t("grantTTL")} hint={t("grantTTLHint")} error={fieldErr(error, "grant_ttl")}>{(id) => <NumberInput id={id} min={1} value={f.grant_ttl} onChange={(v) => set({ grant_ttl: v })} suffix={t("unitSec")} />}</IdField>
-              <IdField label={t("queueTTL")} hint={t("queueTTLHint")} error={fieldErr(error, "queue_ttl")}>{(id) => <NumberInput id={id} min={1} value={f.queue_ttl} onChange={(v) => set({ queue_ttl: v })} suffix={t("unitSec")} />}</IdField>
-            </div>
-          </FormSection>
+            <FormSection title={t("secTiming")} description={t("secTimingDesc")}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <IdField label={t("activeTTL")} hint={t("activeTTLHint")} error={fieldErr(error, "active_ttl")}>{(id) => <NumberInput id={id} min={1} value={f.active_ttl} onChange={(v) => set({ active_ttl: v })} suffix={t("unitSec")} />}</IdField>
+                <IdField label={t("refresh")} hint={t("refreshHint", { n: Math.floor((f.active_ttl || 0) / 2) })} error={fieldErr(error, "refresh") ?? (refreshTooHigh ? t("refreshTooHigh") : undefined)}>{(id) => <NumberInput id={id} min={1} value={f.refresh} onChange={(v) => set({ refresh: v })} suffix={t("unitSec")} />}</IdField>
+                <IdField label={t("grantTTL")} hint={t("grantTTLHint")} error={fieldErr(error, "grant_ttl")}>{(id) => <NumberInput id={id} min={1} value={f.grant_ttl} onChange={(v) => set({ grant_ttl: v })} suffix={t("unitSec")} />}</IdField>
+                <IdField label={t("queueTTL")} hint={t("queueTTLHint")} error={fieldErr(error, "queue_ttl")}>{(id) => <NumberInput id={id} min={1} value={f.queue_ttl} onChange={(v) => set({ queue_ttl: v })} suffix={t("unitSec")} />}</IdField>
+              </div>
+            </FormSection>
 
-          <FormSection title={t("secAbuse")} description={t("secAbuseDesc")}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <IdField label={t("maxQueue")} hint={t("maxQueueHint")} error={fieldErr(error, "max_queue")}>{(id) => <NumberInput id={id} min={0} value={f.max_queue ?? 100000} onChange={(v) => set({ max_queue: v })} suffix={t("unitPeople")} />}</IdField>
-              <IdField label={t("maxNewPerIp")} hint={t("maxNewPerIpHint")} error={fieldErr(error, "max_new_per_ip")}>{(id) => <NumberInput id={id} min={0} value={f.max_new_per_ip ?? 60} onChange={(v) => set({ max_new_per_ip: v })} suffix={t("unitPerMin")} />}</IdField>
-            </div>
-            <SwitchRow label={t("bindIp")} description={t("bindIpDesc")} checked={!!f.bind_ip} onChange={(v) => set({ bind_ip: v })} />
-          </FormSection>
+            <FormSection title={t("secAbuse")} description={t("secAbuseDesc")}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <IdField label={t("maxQueue")} hint={t("maxQueueHint")} error={fieldErr(error, "max_queue")}>{(id) => <NumberInput id={id} min={0} value={f.max_queue ?? 100000} onChange={(v) => set({ max_queue: v })} suffix={t("unitPeople")} />}</IdField>
+                <IdField label={t("maxNewPerIp")} hint={t("maxNewPerIpHint")} error={fieldErr(error, "max_new_per_ip")}>{(id) => <NumberInput id={id} min={0} value={f.max_new_per_ip ?? 60} onChange={(v) => set({ max_new_per_ip: v })} suffix={t("unitPerMin")} />}</IdField>
+              </div>
+              <SwitchRow label={t("bindIp")} description={t("bindIpDesc")} checked={!!f.bind_ip} onChange={(v) => set({ bind_ip: v })} />
+            </FormSection>
 
-          <FormSection title={t("secFailure")}>
-            <Field label={t("failMode")}>
-              <Segmented label={t("failMode")} value={f.fail_mode} onChange={(v) => set({ fail_mode: v })}
-                options={[{ value: "open", label: t("failOpenShort") }, { value: "closed", label: t("failClosedShort") }]} />
-            </Field>
-            <Callout tone={f.fail_mode === "open" ? "info" : "warn"}>{f.fail_mode === "open" ? t("failOpenDesc") : t("failClosedDesc")}</Callout>
-          </FormSection>
+            <FormSection title={t("secFailure")}>
+              <Field label={t("failMode")}>
+                <Segmented label={t("failMode")} value={f.fail_mode} onChange={(v) => set({ fail_mode: v })}
+                  options={[{ value: "open", label: t("failOpenShort") }, { value: "closed", label: t("failClosedShort") }]} />
+              </Field>
+              <Callout tone={f.fail_mode === "open" ? "info" : "warn"}>{f.fail_mode === "open" ? t("failOpenDesc") : t("failClosedDesc")}</Callout>
+            </FormSection>
           </fieldset>
         </>)}
       </Sheet>

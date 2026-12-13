@@ -22,6 +22,13 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkError extends Error {
+  constructor(message = "Failed to fetch") {
+    super(message);
+    this.name = "NetworkError";
+  }
+}
+
 /** True when an endpoint is not (yet) implemented by the connected backend. */
 export const isMissing = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501);
 
@@ -29,10 +36,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") headers["X-Corvus-Request"] = "1";
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(path, {
-    method, headers, credentials: "same-origin",
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method, headers, credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    throw new NetworkError(err instanceof Error ? err.message : undefined);
+  }
   const text = await res.text();
   let data: unknown = null;
   if (text) {
@@ -52,7 +64,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 /** GET that returns raw text (CSV/JSON export). */
 export async function getText(path: string): Promise<string> {
-  const res = await fetch(path, { credentials: "same-origin" });
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: "same-origin" });
+  } catch (err) {
+    throw new NetworkError(err instanceof Error ? err.message : undefined);
+  }
   const text = await res.text();
   if (!res.ok) {
     let b: ErrorBody | null = null;

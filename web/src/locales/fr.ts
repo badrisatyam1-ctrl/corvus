@@ -1,4 +1,6 @@
 import { consoleStrings } from "./fr/console";
+import { a11yStrings } from "./fr/a11y";
+import { backendTlsStrings } from "./fr/backendtls";
 import { templatesStrings } from "./fr/templates";
 import { retentionStrings } from "./fr/retention";
 import { ssoStrings } from "./fr/sso";
@@ -33,7 +35,7 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   // common
   save: "Enregistrer", cancel: "Annuler", delete: "Supprimer", edit: "Modifier", close: "Fermer", back: "Retour", next: "Suivant", remove: "Retirer",
   enabled: "Activé", disabled: "Désactivé", on: "Activé", off: "Désactivé", actions: "Actions", status: "Statut", name: "Nom", message: "Message",
-  search: "Rechercher", clear: "Effacer", copy: "Copier", copied: "Copié dans le presse-papiers", copyAll: "Tout copier", download: "Télécharger",
+  search: "Rechercher", clear: "Effacer", copy: "Copier", copied: "Copié dans le presse-papiers", copyFailed: "Impossible de copier dans le presse-papiers", copyAll: "Tout copier", download: "Télécharger",
   upload: "Importer", select: "Sélectionner", selectAll: "Tout sélectionner", selectNone: "Effacer la sélection", details: "Détails", when: "Date", who: "Auteur",
   action: "Action", target: "Cible", host: "Hôte", request: "Requête", size: "Taille", rows: "Lignes", category: "Catégorie",
   allCategories: "Toutes les catégories", nItems: "{n} éléments", lastN: "{n} derniers", unavailable: "Indisponible", range: "Période", ranges: "plages",
@@ -131,8 +133,8 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   emergencyOffDesc: "Tous les visiteurs passeront directement, sans attente. Un pic soudain peut lourdement solliciter votre serveur en amont.", deleteRoomTitle: "Supprimer la file d'accès",
   // rate limits
   rateLimitsDesc: "Plafonnez les requêtes par seconde et les connexions simultanées par IP pour protéger votre serveur en amont contre les abus.",
-  addRateLimit: "Ajouter une politique", editRateLimit: "Modifier la politique", rateLimitSheetDesc: "Définissez les seuils, le code de réponse et les plages exemptées.",
-  noRateLimits: "Aucune politique de limitation de débit", noRateLimitsDesc: "Créez une politique et associez-la à un hôte proxy. Commencez en mode observation pour en mesurer l'impact.",
+  addRateLimit: "Ajouter une politique", editRateLimit: "Modifier la politique", viewRateLimit: "Voir la politique", rateLimitSheetDesc: "Définissez les seuils, le code de réponse et les plages exemptées.",
+  noRateLimits: "Aucune politique de limitation de débit", searchRateLimits: "Rechercher un nom de politique", noRateLimitsDesc: "Créez une politique et associez-la à un hôte proxy. Commencez en mode observation pour en mesurer l'impact.",
   rpsLimit: "Requêtes / s", burst: "Rafale", maxConn: "Connexions", mode: "Mode", dryRunBadge: "Observation", enforcing: "Application · {code}", exemptN: "{n} plages exemptées",
   deleteRateLimitTitle: "Supprimer la politique",
   secThreshold: "Seuils", secThresholdDesc: "Limites qu'une même IP ne peut pas dépasser.", rpsHint: "Débit moyen autorisé par IP", burstHint: "Requêtes supplémentaires autorisées lors d'un pic bref",
@@ -152,7 +154,7 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   addUser: "Ajouter un utilisateur", basicAuthWarn: "Avec « Toutes les règles » et aucune IP autorisée, personne ne peut accéder.",
   // certificates
   certsDesc: "Importez des certificats TLS ou émettez-les et renouvelez-les automatiquement avec Let's Encrypt (ACME).", uploadCert: "Importer un certificat", issueAcme: "Émettre via ACME",
-  noCerts: "Aucun certificat", noCertsDesc: "Importez-en un ou obtenez un certificat gratuit auprès de Let's Encrypt.", expires: "Expiration", autoRenew: "Renouvellement auto",
+  noCerts: "Aucun certificat", searchCerts: "Rechercher un nom ou un domaine", noCertsDesc: "Importez-en un ou obtenez un certificat gratuit auprès de Let's Encrypt.", expires: "Expiration", autoRenew: "Renouvellement auto",
   selfSigned: "Auto-signé", custom: "Importé", certValid: "Valide", certPending: "Émission en cours", certError: "Erreur", expiringSoon: "Expire bientôt",
   renewNow: "Renouveler maintenant", renewStarted: "Renouvellement lancé", certDeleted: "Certificat supprimé", certUploaded: "Certificat importé",
   deleteCertTitle: "Supprimer le certificat", uploadCertDesc: "Collez un certificat PEM (avec la chaîne) et sa clé privée.",
@@ -234,7 +236,7 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   sendResolved: "Notifier la résolution", sendResolvedDesc: "Envoie un message lorsqu'un problème est résolu.", alertLang: "Langue des alertes", publicUrl: "URL de la console", publicUrlHint: "Utilisée pour les liens dans les messages, par ex. https://corvus.example.com:9443",
   unitMin: "min", unitCount: "", unitPeopleShort: "", unitDays: "jours", unitTimes: "×", severity: "Gravité", windowMin: "Fenêtre", minRequests: "Requêtes min.", minRps: "RPS min.", threshold: "Seuil",
   noParams: "Aucun paramètre supplémentaire", rulesUnavailable: "Impossible de charger la liste des règles",
-  history: "Historique des alertes", noHistory: "Aucun historique d'alertes", noHistoryDesc: "Les événements correspondant à une règle de détection sont enregistrés ici.",
+  history: "Historique des alertes", historySearch: "Rechercher titre, hôte, IP ou règle", noHistory: "Aucun historique d'alertes", noHistoryDesc: "Les événements correspondant à une règle de détection sont enregistrés ici.",
   stFiring: "Déclenchée", stResolved: "Résolue", stTest: "Test", activeNow: "Déclenchées actuellement", activeNowN: "{n} alertes actives", alViewLogs: "Voir les requêtes", alBanIp: "Bannir 24 h", alBanned: "{ip} banni pour 24 heures", alBanConfirm: "Bannir {ip} pour 24 heures ?", alBanConfirmDesc: "Toutes les requêtes de cette adresse sont bloquées sur tous les hôtes, y compris pour les personnes derrière la même adresse partagée (bureau, réseau mobile). Le bannissement peut être levé dans Bannissements IP.", alViewTraffic: "Voir le trafic", alOpen: "Ouvrir", noActive: "Aucune alerte déclenchée", since: "depuis {t}",
   delivery: "Envoi", noDelivery: "Aucun destinataire", showMessage: "Afficher le message",
   rule_error_rate: "Taux d'erreurs 5xx", ruled_error_rate: "Alerte lorsque le taux de réponses 5xx d'un hôte dépasse le seuil.",
@@ -349,6 +351,8 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   ...underAttackStrings,
   ...signinStrings,
   ...consoleStrings,
+  ...a11yStrings,
+  ...backendTlsStrings,
 };
 
 export const frRuleLabels: RuleLabels = {

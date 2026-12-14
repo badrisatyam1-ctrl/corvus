@@ -88,6 +88,7 @@ CORVUS_GATEWAY=0 CORVUS_ADMIN_TLS=0 CORVUS_DATA_DIR=./tmp bin/corvus-control   #
 | Go(`go`) | `gofmt -l control tools`(아무것도 출력되지 않아야 함), `go vet ./...`, `go test -race ./...` |
 | Go 커버리지 | `go test -race -coverpkg=./... -coverprofile=cover.out ./...` 후 `go tool cover -func=cover.out`. 모든 Go 코드(컨트롤 플레인과 tools/)의 합계는 80% 이상을 유지해야 합니다 |
 | 콘솔(`web`) | `npm --prefix web run lint`(ESLint: 린트 규칙과 서식. `npm --prefix web run format`으로 서식 정리), `npm --prefix web test`(단위 테스트) 후 `npm --prefix web run build`. TypeScript strict 모드라 타입 오류가 있으면 실패합니다 |
+| 콘솔 브라우저(`console-e2e`) | `web/e2e/run.sh` (CI의 80% 구문 커버리지 기준을 적용하려면 `COVERAGE_MIN=80` 추가; 아래 참고) |
 | Lua(`lua`) | `gateway/test/run.sh`. 모든 모듈은 컴파일되어야 합니다: `luajit -bl gateway/lua/corvus/<파일>.lua > /dev/null`. 스타일: `luacheck gateway`, `stylua --check gateway`(`stylua gateway`로 정리) |
 | 통합(`integration`) | 아래 참고 |
 
@@ -101,6 +102,15 @@ Go 테스트는 콘솔 빌드 디렉터리가 있어야 합니다. 콘솔을 빌
 
 Lua 테스트는 `ngx`를 흉내 낸 스텁(`gateway/test/stub.lua`)으로 순수 함수만 검사하므로 LuaJIT만
 있으면 됩니다. OpenResty는 필요 없습니다.
+
+콘솔 브라우저 검사(`console-e2e`)를 처음 실행할 때는 `cd web/e2e && npx playwright install --with-deps chromium`으로
+Chromium을 한 번 설치합니다(`node_modules`가 없으면 `run.sh`가 자동으로 설치합니다).
+전체 검사는 `web/e2e/run.sh`, 특정 스펙만 실행하려면 `web/e2e/run.sh 20-proxy-hosts`처럼 실행하고,
+CI와 같은 80% 구문 커버리지 기준을 적용하려면 `COVERAGE_MIN=80`을 붙입니다.
+`run.sh`는 `control/internal/webui/dist`에 계측된 콘솔 빌드를 남기므로, 실제 사용을 위해 바이너리를
+빌드하기 전에 `npm --prefix web run build`를 다시 실행하세요. 실패한 테스트의 트레이스는
+`web/e2e/.tmp/results/`에(`npx playwright show-trace ...`), 커버리지 리포트는 `web/e2e/coverage/`에
+저장됩니다(자세한 옵션은 `web/e2e/README.md` 참고).
 
 ### 전체 이미지와 통합 검사
 

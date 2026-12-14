@@ -7,7 +7,7 @@
 # starts it (console only, no gateway, a throw-away data folder under web/e2e/.tmp), runs the
 # Playwright specs and prints statement coverage of web/src.
 #
-# Needs: Node.js 22+, Go (the version in go.mod), and the Playwright browser
+# Needs: Node.js 22.18+, Go (the version in go.mod), and the Playwright browser
 # (`npx playwright install --with-deps chromium` in this directory, once).
 #
 # COVERAGE_MIN=<percent> fails the run when statement coverage is lower.

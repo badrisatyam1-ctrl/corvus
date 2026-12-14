@@ -88,6 +88,7 @@ control plane (`CORVUS_API`, default `https://localhost:9443`).
 | Go (`go`) | `gofmt -l control tools` (must print nothing), `go vet ./...`, `go test -race ./...` |
 | Go coverage | `go test -race -coverpkg=./... -coverprofile=cover.out ./...` then `go tool cover -func=cover.out`: the total for all Go code (control plane and tools/) must stay at 80% or more |
 | Console (`web`) | `npm --prefix web run lint` (ESLint: lint rules and formatting; `npm --prefix web run format` fixes formatting), `npm --prefix web test` (unit tests), then `npm --prefix web run build`: TypeScript strict mode, fails on type errors |
+| Console browser (`console-e2e`) | `web/e2e/run.sh` (add `COVERAGE_MIN=80` to match CI's 80% statement coverage limit; see below) |
 | Lua (`lua`) | `gateway/test/run.sh`, and every module must compile: `luajit -bl gateway/lua/corvus/<file>.lua > /dev/null`. Style: `luacheck gateway` and `stylua --check gateway` (`stylua gateway` reformats) |
 | Integration (`integration`) | see below |
 
@@ -101,6 +102,15 @@ test in a small pure function under `web/src/lib/` (see `alertHistory.ts`), and 
 
 The Lua tests cover the pure helpers with a stubbed `ngx` (`gateway/test/stub.lua`), so plain
 LuaJIT is enough; no OpenResty needed.
+
+For the console browser checks (`console-e2e`), install the Chromium browser once with
+`cd web/e2e && npx playwright install --with-deps chromium` (`run.sh` installs `node_modules`
+automatically when missing). Run `web/e2e/run.sh` for all specs or `web/e2e/run.sh 20-proxy-hosts`
+for one spec, and set `COVERAGE_MIN=80` to enforce CI's 80% statement coverage gate. Because
+`run.sh` leaves an instrumented console in `control/internal/webui/dist`, run
+`npm --prefix web run build` afterwards before building a binary for real use. Failed-test traces
+are saved under `web/e2e/.tmp/results/` (`npx playwright show-trace ...`), and the coverage report
+is written to `web/e2e/coverage/` (see `web/e2e/README.md` for all options).
 
 ### Full image and integration checks
 

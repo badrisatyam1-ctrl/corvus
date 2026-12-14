@@ -66,7 +66,7 @@ export default function Alerts() {
         if (tab === "rules" && next !== "rules" && rulesDirty) setPendingTab(next);
         else setTab(next);
       }}
-        tabs={[{ key: "channels", label: t("tabChannels") }, { key: "rules", label: t("tabRules") }, { key: "history", label: t("tabHistory") }]} />
+      tabs={[{ key: "channels", label: t("tabChannels") }, { key: "rules", label: t("tabRules") }, { key: "history", label: t("tabHistory") }]} />
       <TabPanel id={tabsId} tab={tab}>
         {tab === "channels" && <Channels res={channels} />}
         {tab === "rules" && <Rules onDirtyChange={setRulesDirty} />}

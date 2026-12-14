@@ -132,6 +132,28 @@ Docker와 Compose 플러그인이 설치된 Linux 서버(amd64 또는 arm64), �
 Gandi, GoDaddy, Hetzner, Namecheap, TransIP를 지원합니다. 직접 가진 인증서를 올릴 수도 있습니다.
 [인증서](proxy/certificates.md)를 참고하세요.
 
+### 관리자 비밀번호를 잊었습니다. 어떻게 다시 들어가나요?
+
+다른 관리자가 **사용자** 페이지에서 재설정할 수 있습니다. 유일한 관리자라면
+`docker compose exec corvus corvus-control reset-admin`을 실행해 새 비밀번호를 출력하세요(2단계 인증도
+잃어버렸다면 `--disable-mfa`를 추가합니다). 재설정하면 해당 관리자의 기존 세션이 종료되고 그 관리자가
+만든 API 토큰도 삭제됩니다.
+[문제 해결](reference/troubleshooting.md#i-forgot-the-password-or-lost-two-step-verification)을 참고하세요.
+
+### Corvus는 어떻게 백업하나요?
+
+모든 데이터는 `./data`에 저장되며, 특히 `secrets/`는 잃어버리면 안 됩니다. 관리자는 브라우저로
+로그인한 상태에서 콘솔에서 백업을 내려받을 수 있습니다(API 토큰으로는 불가). PostgreSQL을 쓴다면
+`pg_dump`로 데이터베이스도 함께 백업하세요. [백업과 복원](operations/backup.md) 및
+[새 서버로 이전](operations/backup.md#move-to-a-new-server)을 참고하세요.
+
+### 스크립트로 Corvus를 관리할 수 있나요?
+
+네, JSON HTTP API와 API 토큰으로 할 수 있습니다. 토큰은 `viewer`, `operator`, `admin` 중 하나의
+역할을 가지며 만든 사람의 권한을 넘을 수 없고, 사용자·토큰·백업 관리는 브라우저 세션이 필요합니다.
+Prometheus `/metrics`에는 `viewer` 토큰이면 충분합니다. [HTTP API](reference/api.md),
+[API 토큰](operations/users.md#api-tokens), [Prometheus](operations/traffic.md#prometheus)를 참고하세요.
+
 ## Corvus가 하지 않는 일
 
 ### Corvus는 Kubernetes ingress로 동작하거나 Docker 라벨을 읽나요?

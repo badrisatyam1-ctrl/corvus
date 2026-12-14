@@ -133,6 +133,29 @@ Yes, with a DNS challenge. Saved DNS credentials are supported for Cloudflare, d
 Gandi, GoDaddy, Hetzner, Namecheap and TransIP. You can also upload your own certificates. See
 [Certificates](proxy/certificates.md).
 
+### I forgot the admin password. How do I get back in?
+
+Another administrator can reset it on the **Users** page. If you are the only one, run
+`docker compose exec corvus corvus-control reset-admin` to print a new password (add `--disable-mfa`
+if you also lost two-step verification). The reset also ends that administrator's sessions and deletes
+the API tokens they created. See
+[Troubleshooting](reference/troubleshooting.md#i-forgot-the-password-or-lost-two-step-verification).
+
+### How do I back up Corvus?
+
+Everything is stored in `./data`, and `secrets/` is the part you must not lose. Administrators can
+download a backup from the console when signed in with a browser (API tokens cannot do this); if you
+use PostgreSQL, also back up the database with `pg_dump`. See [Backup & restore](operations/backup.md)
+and [Move Corvus to a new server](operations/backup.md#move-to-a-new-server).
+
+### Can I manage Corvus from scripts?
+
+Yes, with the JSON HTTP API and an API token. A token has a role (`viewer`, `operator` or `admin`)
+and never more than its creator's role, and it cannot manage users, tokens or backups (those require
+a browser session). A `viewer` token is enough for Prometheus `/metrics`. See
+[HTTP API](reference/api.md), [API tokens](operations/users.md#api-tokens) and
+[Prometheus](operations/traffic.md#prometheus).
+
 ## What Corvus does not do
 
 ### Does Corvus work as a Kubernetes ingress or read Docker labels?

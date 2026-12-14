@@ -31,11 +31,11 @@ export function SslBadge({ cert }: { cert?: Certificate }) {
   return <Badge tone="ok" icon={Lock}>{label}</Badge>;
 }
 
-/** "+2" after the first domain: the others in a tooltip, also reachable by keyboard. */
-export function MoreDomains({ domains }: { domains: string[] }) {
+/** "+2" after the visible domain(s): the others in a tooltip, also reachable by keyboard. */
+export function MoreDomains({ domains, shown = 1 }: { domains: string[]; shown?: number }) {
   const { t } = useI18n();
-  if (domains.length < 2) return null;
-  const rest = domains.slice(1);
+  if (domains.length <= shown) return null;
+  const rest = domains.slice(shown);
   return (
     <Tip label={rest.join(", ")}>
       <span tabIndex={0} aria-label={`${t("moreDomains", { n: rest.length })}: ${rest.join(", ")}`} className={tipTrigger}>

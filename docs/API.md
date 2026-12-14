@@ -85,7 +85,7 @@ curl -s -H "Authorization: Bearer $TOKEN" $API/proxy-hosts
 # create a proxy host with a Let's Encrypt certificate
 curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"domains":["app.example.com"],"forward_scheme":"http","forward_host":"app","forward_port":8080,
-       "ssl_forced":true,"certificate_request":{"email":"admin@example.com"}}' \
+       "websocket":true,"block_exploits":true,"ssl_forced":true,"certificate_request":{"email":"admin@example.com"}}' \
   $API/proxy-hosts
 ```
 
@@ -179,9 +179,9 @@ sign-in), `mfa_enabled` and `disabled`.
 | POST | `/api/deployments/{id}/rollback` | operator | Roll back to a version |
 
 Proxy host fields: `domains` (array), `forward_scheme` (`http`/`https`), `forward_host`,
-`forward_port`, `websocket`, `ssl_forced`, `http2`, `certificate_id` or `certificate_request`,
+`forward_port`, `websocket` (default `false` in the API, unlike the console), `ssl_forced`, `http2`, `certificate_id` or `certificate_request`,
 `client_ip` (`direct`, `cloudflare`, `trusted_proxies`), `waitroom_id`, `waitroom_path`,
-`rate_limit_id`, `access_list_id` or `basic_auth`, `block_exploits`, `body_inspection`
+`rate_limit_id`, `access_list_id` or `basic_auth`, `block_exploits` (default `false` in the API, unlike the console), `body_inspection`
 (`off`, `log`, `block`; default `log`), `body_max_kb` (KiB, 16-8192, default 1024), `security_headers`, `under_attack`, `under_attack_config`,
 `max_upload_mb`, `upstream_timeout_s`, `gzip`, `advanced_config`, `locations`, `extra_targets`,
 `content`, `page`, `notes`, `login`, `backend_tls`, `enabled`.

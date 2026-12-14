@@ -19,7 +19,7 @@
     {
       "name": "CORVUS_ADMIN_HOSTS",
       "label": "Admin hosts (optional)",
-      "description": "Comma-separated hostnames or IP addresses to include in the self-signed console certificate. Leave empty for localhost and container IPs."
+      "description": "Comma-separated hostnames or IP addresses to include in the self-signed console certificate. Leave empty for localhost and 127.0.0.1 only."
     },
     {
       "name": "PUID",

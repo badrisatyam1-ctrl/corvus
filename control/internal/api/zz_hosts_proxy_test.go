@@ -643,6 +643,11 @@ func TestZZHProxyHostCertificateRequest(t *testing.T) {
 		body := zzhWith(zzhHost("x.example.com"), "domains", c.domains, "certificate_request", c.req)
 		m := e.must(422, "POST", "/api/proxy-hosts", body)
 		zzhHasField(t, m, c.field, c.code)
+		if c.domains[0] == "intranet" {
+			if msg := fmt.Sprint(m["details"]); !strings.Contains(msg, "public domain names") {
+				t.Fatalf("expected public domain names hint, got %v", m)
+			}
+		}
 	}
 	if len(rec.started) != 1 {
 		t.Fatalf("issuance started for a rejected order: %v", rec.started)

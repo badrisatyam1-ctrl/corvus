@@ -167,6 +167,12 @@ func schemePortPathHint(s, what string, schemeField, portField bool) string {
 	return ""
 }
 
+// DomainHint says why a domain name is invalid (scheme, port, or path),
+// or "" when none of those is the problem.
+func DomainHint(d string) string {
+	return schemePortPathHint(d, "domain name", false, false)
+}
+
 // forwardHost normalizes and checks an upstream host name or IPv4 address. schemeField
 // says whether the form has a scheme field next to it (proxy hosts do, streams do not).
 func forwardHost(errs *Errors, field, host string, schemeField bool) string {

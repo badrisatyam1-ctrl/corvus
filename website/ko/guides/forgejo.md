@@ -1,6 +1,6 @@
 ---
 description: "Corvus 뒤에 Forgejo 또는 Gitea를 두는 방법입니다. 프록시 호스트, ROOT_URL과 REVERSE_PROXY_TRUSTED_PROXIES, Corvus 스트림을 통한 SSH Git 클론, 업로드 크기 제한, 401 오탐 차단 방지 방법을 설명합니다."
-keywords: [Forgejo, Gitea, 리버스 프록시, Git over SSH, 스트림, PROXY protocol, REVERSE_PROXY_TRUSTED_PROXIES, 413, 401]
+keywords: [Forgejo, Gitea, 리버스 프록시, Git over SSH, 스트림, REVERSE_PROXY_TRUSTED_PROXIES, 413, 401]
 ---
 
 # Corvus 뒤에 Forgejo 또는 Gitea 두기
@@ -9,7 +9,7 @@ Forgejo와 Gitea는 같은 설정 키를 사용하므로 이 가이드에서 함
 본문은 Forgejo를 기준으로 설명하며, 환경 변수 접두사(`FORGEJO__` 대신
 `GITEA__`)처럼 다른 부분은 함께 적었습니다.
 
-## 1. 프록시 호스트 추가하기
+## 1. 프록시 호스트 추가하기 { #add-proxy-host }
 
 Forgejo용 도메인으로 프록시 호스트를 만듭니다. Forgejo는 전용 하위 도메인(예:
 `git.example.com`)에 두는 것을 권장합니다. Forgejo의 리버스 프록시 문서는 하위
@@ -34,7 +34,7 @@ Corvus가 Forgejo 컨테이너와 Docker 네트워크를 공유해야 합니다.
 Let's Encrypt 인증서를 발급받고 **HTTPS로 강제 이동**을 켜세요. 아직 인증서가
 없다면 [인증서](../proxy/certificates.md)를 참고하세요.
 
-## 2. Forgejo 설정하기
+## 2. Forgejo 설정하기 { #configure-forgejo }
 
 Corvus 뒤에서 클론 URL, 이메일 링크, 방문자 IP 기록이 올바르게 동작하도록
 Forgejo의 `app.ini`에 두 가지 키를 설정합니다.
@@ -72,17 +72,18 @@ Corvus는 `X-Forwarded-For`를 검증된 단일 방문자 IP로 바꾸고 `X-Rea
 [서비스가 받는 헤더](../proxy/proxy-hosts.md#what-your-service-receives)를
 참고하세요.
 
-## 3. SSH로 Git 사용하기
+## 3. SSH로 Git 사용하기 { #git-over-ssh }
 
 HTTP 프록시 호스트는 SSH 트래픽을 전달하지 않습니다. 두 가지 방법 중 하나를
 선택하세요.
 
-### 방법 A: Forgejo 컨테이너의 SSH 포트를 직접 게시하기
+### 방법 A: Forgejo 컨테이너의 SSH 포트를 직접 게시하기 { #publish-ssh-directly }
 
 `docker-compose.yml`에서 Forgejo 컨테이너의 SSH 포트를 직접 게시합니다(예:
-`2222:22`). 이 경우 Corvus는 SSH 트래픽에 관여하지 않습니다.
+`2222:22`). 이 경우 Corvus는 SSH 트래픽에 관여하지 않습니다. 클론 URL에 공개 포트가 표시되도록
+Forgejo에 `[server] SSH_PORT = 2222`를 설정하세요.
 
-### 방법 B: Corvus 스트림으로 SSH 전달하기
+### 방법 B: Corvus 스트림으로 SSH 전달하기 { #forward-ssh-through-corvus }
 
 1. Corvus에서 **스트림**을 열고 **스트림 추가**를 클릭합니다.
 2. **수신 포트**를 `2222`, **프로토콜**을 **TCP**로 설정합니다.
@@ -91,7 +92,7 @@ HTTP 프록시 호스트는 SSH 트래픽을 전달하지 않습니다. 두 가�
    OpenSSH를 `22`번 포트에서 실행하지만, rootless 이미지와 내장 SSH 서버는
    다른 포트(보통 `2222`)를 사용합니다.
 4. Corvus의 `docker-compose.yml`에서 `2222`번 포트를 게시합니다(`"2222:2222"`).
-   자세한 내용은 [스트림](../proxy/streams.md#publishing-the-port)을 참고하세요.
+   자세한 내용은 [스트림](../proxy/streams.md#publish-the-port)을 참고하세요.
 5. Forgejo의 `app.ini`에서 `[server] SSH_PORT = 2222`(필요하면 `SSH_DOMAIN`도)를
    설정해 웹 UI의 클론 URL에 올바른 포트가 표시되도록 합니다. `SSH_PORT`는
    표시되는 포트만 바꾸지만, 내장 SSH 서버의 포트인 `SSH_LISTEN_PORT`는
@@ -101,13 +102,7 @@ HTTP 프록시 호스트는 SSH 트래픽을 전달하지 않습니다. 두 가�
 스트림에는 요청 로그가 남지 않으며, IP 차단과 보안 규칙도 아직 적용되지
 않습니다.
 
-**선택 사항 — SSH에서 클라이언트 IP 유지하기:** 기본적으로 SSH 연결에서는
-Forgejo가 Corvus의 주소를 봅니다. Forgejo 내장 SSH 서버(`START_SSH_SERVER = true`)를
-사용한다면 `[server]`에 `SSH_SERVER_USE_PROXY_PROTOCOL = true`를 설정하고 Corvus
-스트림에서 **백엔드에 PROXY protocol 보내기**를 켤 수 있습니다. 자세한 내용은
-[PROXY protocol](../proxy/streams.md#proxy-protocol)을 참고하세요.
-
-## 4. 대용량 푸시를 위해 업로드 크기 제한 늘리기
+## 4. 대용량 푸시를 위해 업로드 크기 제한 늘리기 { #upload-size }
 
 Corvus의 **최대 업로드 크기** 기본값은 `100 MB`입니다. HTTPS를 통한 대용량
 푸시, Git LFS 객체, 컨테이너 이미지 레이어는 100 MB를 넘어 `413` 오류가 날 수
@@ -115,9 +110,9 @@ Corvus의 **최대 업로드 크기** 기본값은 `100 MB`입니다. HTTPS를 �
 
 프록시 호스트 설정에서 **최대 업로드 크기**를 늘리거나(Forgejo의 nginx 예시는
 `512M` 사용) 제한 없이 쓰려면 `0`으로 설정하세요. 자세한 내용은
-[최대 업로드 크기](../proxy/proxy-hosts.md#maximum-upload-size)를 참고하세요.
+[최대 업로드 크기](../proxy/proxy-hosts.md#advanced)를 참고하세요.
 
-## 5. 401 응답으로 인한 오탐 차단 피하기
+## 5. 401 응답으로 인한 오탐 차단 피하기 { #avoid-false-401-bans }
 
 HTTPS로 비공개 저장소에 접속할 때 Git은 첫 요청에 `401` 응답을 받고, 그다음
 인증 정보를 담아 다시 요청합니다. 클론을 자주 실행하는 CI 러너는 한 주소에서
@@ -125,7 +120,8 @@ HTTPS로 비공개 저장소에 접속할 때 Git은 첫 요청에 `401` 응답�
 차단할 수 있으며, 각각 다른 조치가 필요합니다.
 
 - **나쁜 행동 즉시 차단**: 기본 **대상 상태 코드**에 `401`이 포함되어
-  있습니다(기준: IP·사이트당 60초에 오류 응답 10회). 러너 주소를 **예외
+  있습니다. 인증 응답을 집계에서 제외하려면 **나쁜 행동 판정에서 뺄 호스트·경로**에
+  Forgejo 호스트를 추가하세요(기준: IP·사이트당 60초에 오류 응답 10회). 러너 주소를 **예외
   네트워크**에 추가하거나, **오류 응답 수** 기준을 높이거나, **대상 상태
   코드**에서 `401`을 빼세요. **스캐너 판정에서 뺄 호스트·경로**는 여기에
   영향을 주지 않습니다.
@@ -134,7 +130,7 @@ HTTPS로 비공개 저장소에 접속할 때 Git은 첫 요청에 `401` 응답�
 
 두 설정의 동작 방식은 [자동 차단](../security/bans.md)을 참고하세요.
 
-## 6. 호스트 전체에 켜면 안 되는 기능
+## 6. 호스트 전체에 켜면 안 되는 기능 { #whole-host-settings }
 
 `git`, Forgejo Actions 러너, `docker login` / `docker push`는 브라우저
 챌린지를 통과하거나 Corvus 로그인 페이지를 넘을 수 없습니다. 호스트 전체에
@@ -142,7 +138,7 @@ HTTPS로 비공개 저장소에 접속할 때 Git은 첫 요청에 `401` 응답�
 규칙으로 브라우저 경로에만 제한하거나 Forgejo 자체 로그인을 사용하세요. 자세한
 내용은 [챌린지와 공격 대응 모드](../security/challenge.md)를 참고하세요.
 
-## 7. 제대로 됐는지 확인하기
+## 7. 제대로 됐는지 확인하기 { #verify }
 
 1. HTTPS와 SSH로 각각 저장소를 클론해 봅니다.
 2. 웹 요청의 경우 Forgejo 관리자 패널과 Corvus의 **트래픽 관제** 모두에서

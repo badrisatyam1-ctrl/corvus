@@ -382,7 +382,7 @@ TLS는 여전히 Corvus에서 처리하므로 인증서(HTTP 포트를 통한 Le
 
 [접속 대기열](../access-queue.md)을 연결하고 **접속 대기열 적용 경로**(보통 `/`)를 고릅니다.
 
-### 고급
+### 고급 { #advanced }
 
 ![고급 섹션](../img/proxy-host-advanced.png){ .shot .panel }
 

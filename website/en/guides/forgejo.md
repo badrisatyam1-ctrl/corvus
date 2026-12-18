@@ -1,6 +1,6 @@
 ---
 description: "How to put Forgejo or Gitea behind Corvus: the proxy host, ROOT_URL and REVERSE_PROXY_TRUSTED_PROXIES, Git over SSH through a Corvus stream, upload limits, and avoiding false 401 bans."
-keywords: [Forgejo, Gitea, reverse proxy, Git over SSH, stream, PROXY protocol, REVERSE_PROXY_TRUSTED_PROXIES, 413, 401]
+keywords: [Forgejo, Gitea, reverse proxy, Git over SSH, stream, REVERSE_PROXY_TRUSTED_PROXIES, 413, 401]
 ---
 
 # Forgejo or Gitea behind Corvus
@@ -9,7 +9,7 @@ Forgejo and Gitea use the same configuration keys, so this guide covers both.
 The examples use Forgejo; where Gitea differs (such as the `GITEA__` environment
 variable prefix instead of `FORGEJO__`), both are shown.
 
-## 1. Add the proxy host
+## 1. Add the proxy host { #add-proxy-host }
 
 Create a proxy host for your Forgejo domain. Give Forgejo its own subdomain
 (for example `git.example.com`): Forgejo's reverse-proxy documentation warns that
@@ -34,7 +34,7 @@ listens on **inside** its container). See
 Issue a Let's Encrypt certificate and turn on **Force HTTPS**. See
 [Certificates](../proxy/certificates.md) if the host has no certificate yet.
 
-## 2. Configure Forgejo
+## 2. Configure Forgejo { #configure-forgejo }
 
 Set two keys in Forgejo's `app.ini` so clone URLs, email links, and visitor IP
 logging work behind Corvus:
@@ -72,16 +72,17 @@ Corvus replaces `X-Forwarded-For` with the single verified visitor IP and sets
 `X-Real-IP` to the same address, so Forgejo sees the real visitor. See
 [What your service receives](../proxy/proxy-hosts.md#what-your-service-receives).
 
-## 3. Git over SSH
+## 3. Git over SSH { #git-over-ssh }
 
 HTTP proxy hosts do not carry SSH traffic. You have two options:
 
-### Option A: Publish Forgejo's SSH port directly
+### Option A: Publish Forgejo's SSH port directly { #publish-ssh-directly }
 
 Publish Forgejo's SSH port directly from its own container in `docker-compose.yml`
-(for example `2222:22`). Corvus is not involved in SSH traffic.
+(for example `2222:22`). Corvus is not involved in SSH traffic. Set `[server] SSH_PORT = 2222` in
+Forgejo so the clone URLs show the published host port.
 
-### Option B: Forward SSH through a Corvus stream
+### Option B: Forward SSH through a Corvus stream { #forward-ssh-through-corvus }
 
 1. In Corvus, open **Streams** and click **Add stream**.
 2. Set **Incoming port** to `2222` and **Protocol** to **TCP**.
@@ -90,7 +91,7 @@ Publish Forgejo's SSH port directly from its own container in `docker-compose.ym
    standard image runs OpenSSH on `22`, whereas the rootless image and the
    built-in SSH server listen elsewhere (commonly `2222`).
 4. Publish port `2222` in Corvus's `docker-compose.yml` (`"2222:2222"`), as in
-   [Streams](../proxy/streams.md#publishing-the-port).
+   [Streams](../proxy/streams.md#publish-the-port).
 5. In Forgejo's `app.ini`, set `[server] SSH_PORT = 2222` (and `SSH_DOMAIN` if
    different from `ROOT_URL`) so clone URLs in the web UI show the right port.
    Note that `SSH_PORT` only changes the displayed port, while `SSH_LISTEN_PORT`
@@ -101,13 +102,7 @@ Publish Forgejo's SSH port directly from its own container in `docker-compose.ym
 Streams have no request log, and IP bans and security rules do not apply to
 them yet.
 
-**Optional — preserve client IP over SSH:** By default, Forgejo sees Corvus's
-address for SSH connections. If you use Forgejo's built-in SSH server
-(`START_SSH_SERVER = true`), you can set `SSH_SERVER_USE_PROXY_PROTOCOL = true`
-in `[server]` and turn on **Send PROXY protocol to the backend** on the Corvus
-stream. See [PROXY protocol](../proxy/streams.md#proxy-protocol).
-
-## 4. Raise the upload size limit for big pushes
+## 4. Raise the upload size limit for big pushes { #upload-size }
 
 Corvus's default **Maximum upload size** is `100 MB`. Large pushes over HTTPS,
 Git LFS objects, and container image layers can exceed 100 MB and fail with
@@ -115,9 +110,9 @@ Git LFS objects, and container image layers can exceed 100 MB and fail with
 
 In the proxy host settings, raise **Maximum upload size** (Forgejo's nginx
 examples use `512M`) or set it to `0` for no limit. See
-[Maximum upload size](../proxy/proxy-hosts.md#maximum-upload-size).
+[Maximum upload size](../proxy/proxy-hosts.md#advanced).
 
-## 5. Avoid false 401 bans
+## 5. Avoid false 401 bans { #avoid-false-401-bans }
 
 Git over HTTPS answers `401` to the first request for a private repository, and
 the client then retries with credentials. CI runners that clone often can
@@ -125,7 +120,9 @@ collect many `401` responses from one address. Two optional ban settings in
 Corvus can ban them, and they need different fixes:
 
 - **Ban on bad behaviour immediately**: `401` is in its default **Status codes**
-  (threshold: 10 error responses in 60 seconds per IP and site). Put the runner
+  Add the Forgejo host to **Hosts and paths left out of bad behaviour**
+  to exclude its authentication responses from the count. The default threshold is
+  10 error responses in 60 seconds per IP and site. Put the runner
   addresses in **Exempt networks**, raise **Error responses**, or remove `401`
   from **Status codes**. **Hosts and paths left out of scanner detection** does
   not help here.
@@ -134,7 +131,7 @@ Corvus can ban them, and they need different fixes:
 
 See [Automatic bans](../security/bans.md) for how both settings work.
 
-## 6. What not to put in front of the whole host
+## 6. What not to put in front of the whole host { #whole-host-settings }
 
 `git`, Forgejo Actions runners, and `docker login` / `docker push` cannot solve
 a browser challenge or get past the Corvus login page. Do not turn on **Under
@@ -142,7 +139,7 @@ attack mode**, an **Access queue**, or a **Login page** for the whole host.
 Limit those to browser paths with security rules, or rely on Forgejo's own
 sign-in. See [Challenge & under attack](../security/challenge.md).
 
-## 7. Check that it worked
+## 7. Check that it worked { #verify }
 
 1. Clone a repository over HTTPS and over SSH.
 2. For web requests, check both Forgejo's admin panel and Corvus's **Traffic

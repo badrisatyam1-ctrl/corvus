@@ -24,6 +24,7 @@ import {
   type CondRow, type RuleErrors,
 } from "../lib/rules";
 import { mapServerErrors } from "../lib/ruleErrors";
+import { inRuleOrder } from "../lib/ruleOrder";
 import { cn, fmtCompact, fmtDateTime, fmtNum, relTime } from "../lib/utils";
 
 type Form = Pick<SecurityRule, "name" | "description" | "enabled" | "action" | "status_code" | "skip_basic_auth" | "scope" | "host_ids"
@@ -117,7 +118,8 @@ function RulesTab({ list, lists, hosts, geo, onEdit, onEvents }: {
   const { can } = useCan();
   const [q, setQ] = useState("");
   const [deleting, setDeleting] = useState<SecurityRule | null>(null);
-  const [local, setLocal] = useState<SecurityRule[] | null>(null);
+  // The moved order until the server has it: ids only, so a rule's own state (on or off) is always the loaded one.
+  const [local, setLocal] = useState<number[] | null>(null);
   const [drag, setDrag] = useState<{ id: number; over: number | null; after: boolean } | null>(null);
   const [armed, setArmed] = useState<number | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -132,7 +134,7 @@ function RulesTab({ list, lists, hosts, geo, onEdit, onEvents }: {
   const [orderBusy, setOrderBusy] = useState(false);
 
   useEffect(() => { if (!queued.current && !saving.current) setLocal(null); }, [list.data]);
-  const rules = useMemo(() => local ?? [...(list.data ?? [])].sort((a, b) => a.position - b.position), [local, list.data]);
+  const rules = useMemo(() => inRuleOrder(list.data ?? [], local), [local, list.data]);
   const s = q.trim().toLowerCase();
   const shown = useMemo(() => (s ? rules.filter((r) => `${r.name} ${r.description ?? ""}`.toLowerCase().includes(s)) : rules), [rules, s]);
   const canReorder = can && !s && rules.length > 1;
@@ -176,9 +178,10 @@ function RulesTab({ list, lists, hosts, geo, onEdit, onEvents }: {
     const next = [...rules];
     const [it] = next.splice(from, 1);
     next.splice(to, 0, it);
-    setLocal(next);
+    const ids = next.map((x) => x.id);
+    setLocal(ids);
     setAnnounce(t("movedTo", { name: it.name, n: to + 1 }));
-    queued.current = next.map((x) => x.id);
+    queued.current = ids;
     setOrderBusy(true);
     window.clearTimeout(timer.current);
     if (now) void saveOrder();

@@ -15,6 +15,9 @@
 
 Self-hosted reverse proxy with a built-in WAF: as easy as Nginx Proxy Manager, plus attack blocking, auto-bans, rate limits, a bot challenge and a waiting room. One container, Apache-2.0, every feature free.
 
+<a href="https://trendshift.io/repositories/388181"><img src="https://trendshift.io/api/badge/trendshift/repositories/388181/daily?language=Go" alt="Corvus on Trendshift: daily Go repository ranking" width="250" height="55"></a>
+<br>
+
 <a href="https://github.com/corvus-gateway/corvus/releases/latest"><img src="https://img.shields.io/github/v/release/corvus-gateway/corvus?label=version&color=2ea44f&style=for-the-badge" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg?style=for-the-badge" alt="License: Apache-2.0"></a>
 <a href="https://github.com/corvus-gateway/corvus/pkgs/container/gateway"><img src="https://img.shields.io/badge/ghcr.io-corvus--gateway%2Fgateway-24292f.svg?style=for-the-badge&logo=docker&logoColor=white" alt="Container image: ghcr.io/corvus-gateway/gateway"></a>

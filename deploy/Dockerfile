@@ -2,7 +2,7 @@
 # Build from the repository root:  docker build -f deploy/Dockerfile -t corvus .
 #
 # OpenResty is compiled from verified sources (deploy/openresty/build.sh): OpenResty 1.31.9.1
-# (nginx 1.31.9), OpenSSL 3.5.10, PCRE2 10.49, zlib 1.4 on Alpine 3.24 — the official image links an older
+# (nginx 1.31.9), OpenSSL 3.5.10, PCRE2 10.50, zlib 1.4 on Alpine 3.24 — the official image links an older
 # OpenSSL. Unused nginx modules (HTTP/3, mp4, flv, dav, mail, ssi …) are not compiled in.
 #
 # Toolchain options are build arguments; what the caller passes is added to the project's own
@@ -26,14 +26,14 @@ COPY deploy/openresty/build.sh /build.sh
 COPY deploy/openresty/patches/ /patches/
 RUN JOBS="${JOBS:-$(nproc)}" sh /build.sh
 
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npx tsc -b && npx vite build --outDir /out/dist --emptyOutDir
 
-FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS control
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS control
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

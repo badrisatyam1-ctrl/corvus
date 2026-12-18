@@ -31,15 +31,29 @@ jobs:
           sh deploy/openresty/check-upstream.sh > upstream.txt
           rc=$?
           cat upstream.txt
-          echo "stale=$rc" >> "$GITHUB_OUTPUT"
+          # the exit status contract of check-upstream.sh: 0 up to date, 1 update available,
+          # 2 a lookup failed and no update was found; anything else is a failure of the script
+          case "$rc" in
+            0) result=current ;;
+            1) result=update ;;
+            2) result=lookup-failed ;;
+            *) result=error ;;
+          esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          # "?" lines: components whose upstream release could not be determined, also next to an update
+          if grep -q '^?' upstream.txt; then incomplete=true; else incomplete=false; fi
+          echo "incomplete=$incomplete" >> "$GITHUB_OUTPUT"
       - name: Open an issue when a pinned component is out of date
-        if: steps.check.outputs.stale != '0'
+        if: steps.check.outputs.result == 'update'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           title="Security: upstream update available for the OpenResty build"
           if ! grep -q . < <(gh issue list --state open --search "$title in:title" --json number -q '.[0]'); then
             { echo "deploy/openresty/check-upstream.sh reports:"; echo '```'; cat upstream.txt; echo '```';
+              if grep -q '^?' upstream.txt; then
+                echo "Lines starting with ? are components whose upstream release could not be determined in this run; check them by hand."
+              fi
               echo "Update versions + SHA-256 in deploy/openresty/build.sh."
               if ls deploy/openresty/patches/*.patch >/dev/null 2>&1; then
                 echo; echo "Temporary patches are applied during the build:"; find deploy/openresty/patches -name '*.patch' -printf '- %p\n' | sort
@@ -47,6 +61,20 @@ jobs:
               fi; } > body.md
             gh issue create --title "$title" --body-file body.md --label security || gh issue create --title "$title" --body-file body.md
           fi
+      # A failed lookup is not a verified new version: no update issue for it, but the run fails
+      # so it is not missed. A confirmed update in the same run still gets its issue above.
+      - name: Fail when an upstream lookup failed
+        if: steps.check.outputs.result == 'lookup-failed' || steps.check.outputs.result == 'error' || steps.check.outputs.incomplete == 'true'
+        env:
+          RESULT: ${{ steps.check.outputs.result }}
+        run: |
+          { echo "### Upstream version check"; echo '```'; cat upstream.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RESULT" = error ]; then
+            echo "::error title=Upstream check failed::deploy/openresty/check-upstream.sh failed, so the upstream versions are unknown; see the check step."
+          else
+            echo "::error title=Upstream lookup failed::The newest upstream release could not be determined for the components marked ? in the check step. No update issue is opened for them."
+          fi
+          exit 1
 
   image:
     # the daily schedule only checks upstream versions

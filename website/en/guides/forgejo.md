@@ -119,7 +119,7 @@ the client then retries with credentials. CI runners that clone often can
 collect many `401` responses from one address. Two optional ban settings in
 Corvus can ban them, and they need different fixes:
 
-- **Ban on bad behaviour immediately**: `401` is in its default **Status codes**
+- **Ban on bad behaviour immediately**: `401` is in its default **Status codes**.
   Add the Forgejo host to **Hosts and paths left out of bad behaviour**
   to exclude its authentication responses from the count. The default threshold is
   10 error responses in 60 seconds per IP and site. Put the runner

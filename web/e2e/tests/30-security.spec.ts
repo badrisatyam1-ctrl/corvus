@@ -2,7 +2,7 @@
 // users and groups, bans, certificates, network settings and the block / error pages.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkDialogKeyboard, dialog, expect, expectToast, gotoPage, openDialog, row, rowAction, saveDialog, snap, test, selectMatching } from "./fixtures";
+import { apiCall, checkDialogKeyboard, dialog, expect, expectToast, gotoPage, openDialog, row, rowAction, saveDialog, snap, test, selectMatching } from "./fixtures";
 
 const dataDir = fileURLToPath(new URL("../.tmp/data/", import.meta.url));
 
@@ -185,6 +185,97 @@ test("security rules: builder, template, keyboard reorder, events", async ({ pag
   await expect(dialog(page)).toHaveAccessibleName(/Delete rule/);
   await dialog(page).getByRole("button", { name: "Delete" }).click();
   await expect(row(page, "Log scanners")).toHaveCount(0);
+});
+
+test("security rules: a rule switched off while a new order is being saved shows as off", async ({ page }) => {
+  const ids: number[] = [];
+  for (const name of ["Order save first", "Order save second"]) {
+    const r = await apiCall<{ rule: { id: number } }>(page.request, "POST", "/api/security-rules", {
+      name, enabled: true, action: "log", scope: "all", expression: { groups: [[{ field: "http.path", operator: "starts_with", value: ["/order-save"] }]] },
+    });
+    ids.push(r.rule.id);
+  }
+  const total = (await apiCall<unknown[]>(page.request, "GET", "/api/security-rules")).length;
+  const save = Promise.withResolvers<void>();
+  await page.route("**/api/security-rules/order", async (r) => { await save.promise; await r.continue(); });
+
+  await gotoPage(page, "/security-rules", "Security rules");
+  const second = page.getByRole("button", { name: `Reorder Order save second (position ${total - 1})`, exact: true });
+  const sw = row(page, "Order save second").getByRole("switch");
+  await rowAction(page, "Order save second", "Move up");
+  await expect(second).toBeVisible();
+  await expect(page.getByText("Saving order")).toBeVisible();
+  await sw.click();
+  await expect(sw).not.toBeChecked();
+  await expect(second).toBeVisible(); // still in its new place
+
+  save.resolve();
+  await expect(page.getByText("Saving order")).toHaveCount(0);
+  await expect(second).toBeVisible();
+  await expect(sw).not.toBeChecked();
+  for (const id of ids) await apiCall(page.request, "DELETE", `/api/security-rules/${id}`);
+});
+
+test("country picker: the list keeps the highlighted option in view", async ({ page }) => {
+  await gotoPage(page, "/security-rules", "Security rules");
+  const d = await openDialog(page, "Add rule");
+  await d.getByLabel("Condition 1 field").selectOption({ label: "Country" });
+  const input = d.getByRole("combobox", { name: "Condition 1 value" });
+  const list = d.getByRole("listbox", { name: "Condition 1 value" });
+  const options = list.getByRole("option");
+  const scrollTop = () => list.evaluate((el) => el.scrollTop);
+  const expectHighlighted = async (index: number) => {
+    const option = options.nth(index);
+    await expect(input).toHaveAttribute("aria-activedescendant", (await option.getAttribute("id"))!);
+    await expect.poll(() => option.evaluate((el) => {
+      const o = el.getBoundingClientRect(), l = el.closest('[role="listbox"]')!.getBoundingClientRect();
+      return o.top >= l.top && o.bottom <= l.bottom;
+    }), { message: `option ${index + 1} is fully inside the list` }).toBe(true);
+  };
+
+  await input.focus();
+  const last = await options.count() - 1;
+  for (let i = 1; i <= last; i++) await page.keyboard.press("ArrowDown");
+  await expectHighlighted(last);
+
+  // a query starts again at the first match
+  await input.pressSequentially("a");
+  await expectHighlighted(0);
+
+  // a row cut off by the edge of the list: hovering highlights it without moving the list
+  const cut = await options.evaluateAll((els) => els.findIndex((el) => el.getBoundingClientRect().bottom > el.closest('[role="listbox"]')!.getBoundingClientRect().bottom));
+  const box = (await options.nth(cut).boundingBox())!;
+  const before = await scrollTop();
+  await page.mouse.move(box.x + 20, box.y + 4);
+  await expect(input).toHaveAttribute("aria-activedescendant", (await options.nth(cut).getAttribute("id"))!);
+  expect(await scrollTop()).toBe(before);
+
+  // the arrow keys go on from there, also while the pointer rests on the list
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown");
+  await expectHighlighted(cut + 10);
+  for (let i = 0; i < cut + 10; i++) await page.keyboard.press("ArrowUp");
+  await expectHighlighted(0);
+
+  // the wheel brings other rows under the pointer: the highlight goes along
+  await options.nth(2).hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(scrollTop).toBeGreaterThan(300);
+  await expect.poll(() => list.evaluate((el) => {
+    const id = document.querySelector('[role="combobox"][aria-expanded="true"]')?.getAttribute("aria-activedescendant");
+    return el.querySelector('[role="option"]:hover')?.id === id;
+  }), { message: "the option under the pointer is highlighted" }).toBe(true);
+
+  // a list that is opened again shows the option the pointer left highlighted
+  await options.nth(last).hover();
+  await input.blur();
+  await expect(list).toHaveCount(0);
+  await input.focus();
+  await expectHighlighted(last);
+
+  // the text changes without a key press (cut or pasted with the mouse)
+  await options.nth(last).hover();
+  await input.fill("");
+  await expectHighlighted(0);
 });
 
 test("managed rules and country database cards", async ({ page }) => {

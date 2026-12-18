@@ -32,6 +32,7 @@ type OpenResty struct {
 	CurrentConf string
 	Env         []string // extra environment (secrets, Redis address)
 	StatusURL   string   // e.g. http://127.0.0.1:9180/version
+	procRoot    string   // procfs mount, "/proc" when empty (tests use a fake one)
 
 	mu         sync.Mutex
 	cmd        *exec.Cmd
@@ -39,10 +40,12 @@ type OpenResty struct {
 	exitErr    error
 	running    bool
 	started    time.Time
-	version    string    // version directory "current" pointed to at the last start
-	errs       *errLog   // recent serious lines of the gateway's stderr
-	reloadAt   time.Time // when the last reload was requested
-	supervised bool      // Supervise restarts the gateway when it exits
+	version    string       // version directory "current" pointed to at the last start
+	errs       *errLog      // recent serious lines of the gateway's stderr
+	reloadAt   time.Time    // when the last reload was requested
+	oldWorkers []procWorker // workers accepting connections when the last reload was requested (workers.go)
+	unwaited   bool         // the last reload was not followed by WaitActive
+	supervised bool         // Supervise restarts the gateway when it exits
 	stopping   bool
 	kick       chan struct{} // restart now (a new configuration was deployed while down)
 	problem    string        // why the gateway last went down
@@ -113,6 +116,7 @@ func (o *OpenResty) Start() error {
 	o.started = time.Now()
 	o.version = confVersion(o.CurrentConf)
 	o.running = true
+	o.oldWorkers, o.unwaited = nil, false
 	exited := make(chan struct{})
 	o.exited = exited
 	go func() {
@@ -253,6 +257,18 @@ func (o *OpenResty) exitReason(started time.Time, exitErr error) string {
 // Reload asks the master to re-read the configuration (graceful, no dropped connections).
 func (o *OpenResty) Reload() error {
 	o.mu.Lock()
+	if prev := o.oldWorkers; o.unwaited && len(prev) > 0 {
+		// the last reload was not waited for (Refresh) and its master may not have
+		// started the new workers yet: they would be missing from the list noted below
+		// and could accept connections after this reload is confirmed. The master
+		// starts them before it tells the old ones to shut down.
+		o.unwaited = false
+		o.mu.Unlock()
+		if err := waitWorkersShutDown(context.Background(), o.proc(), prev, time.Now().Add(unwaitedReloadTimeout)); err != nil {
+			slog.Debug("previous gateway reload not finished", "err", err)
+		}
+		o.mu.Lock()
+	}
 	defer o.mu.Unlock()
 	if o.cmd == nil {
 		return nil // not started yet: it will load the current configuration when it starts
@@ -269,7 +285,26 @@ func (o *OpenResty) Reload() error {
 		return errors.New("gateway is not running")
 	}
 	o.reloadAt = time.Now()
+	// the workers that serve the configuration being replaced: WaitActive waits until
+	// they stop accepting connections (workers.go). Without procfs it only waits for
+	// /version.
+	ws, err := acceptingWorkers(o.proc(), o.cmd.Process.Pid)
+	if err != nil {
+		slog.Debug("cannot list gateway worker processes", "err", err)
+	}
+	o.oldWorkers, o.unwaited = ws, true
 	return o.cmd.Process.Signal(syscall.SIGHUP)
+}
+
+// unwaitedReloadTimeout bounds how long Reload waits for a previous reload nobody waited
+// for (a configuration nginx rejected never shuts the old workers down).
+const unwaitedReloadTimeout = 2 * time.Second
+
+func (o *OpenResty) proc() string {
+	if o.procRoot == "" {
+		return "/proc"
+	}
+	return o.procRoot
 }
 
 // Stop performs a graceful shutdown (SIGQUIT) and waits up to timeout. The gateway is
@@ -293,14 +328,17 @@ func (o *OpenResty) Stop(timeout time.Duration) {
 }
 
 // WaitActive blocks until the gateway reports that version directory name is
-// serving (new workers started after a reload), or the timeout expires.
+// serving (new workers started after a reload) and the workers of the previous
+// configuration no longer accept connections, or the timeout expires. Afterwards no new
+// connection is served with the previous configuration (see workers.go).
 func (o *OpenResty) WaitActive(ctx context.Context, name string, timeout time.Duration) error {
+	o.mu.Lock()
+	running := o.running
+	o.unwaited = false // this reload is waited for here
+	o.mu.Unlock()
 	if o.StatusURL == "" {
 		return nil
 	}
-	o.mu.Lock()
-	running := o.running
-	o.mu.Unlock()
 	if !running {
 		return nil // not started, or down: it loads the current configuration when it starts
 	}
@@ -315,7 +353,7 @@ func (o *OpenResty) WaitActive(ctx context.Context, name string, timeout time.Du
 			serving = strings.TrimSpace(string(b))
 			if serving == name {
 				o.clearUpstreamFailures() // they were made with the previous configuration
-				return nil
+				return o.waitOldWorkers(ctx, deadline)
 			}
 		}
 		if time.Now().After(deadline) {
@@ -330,6 +368,19 @@ func (o *OpenResty) WaitActive(ctx context.Context, name string, timeout time.Du
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// waitOldWorkers waits until the workers noted by the last Reload no longer accept
+// connections (the master tells them to shut down 100 ms after it started the new ones).
+func (o *OpenResty) waitOldWorkers(ctx context.Context, deadline time.Time) error {
+	o.mu.Lock()
+	ws := o.oldWorkers
+	o.mu.Unlock()
+	if len(ws) == 0 {
+		return nil
+	}
+	// workers already shut down are passed at once (a later call for the same reload)
+	return waitWorkersShutDown(ctx, o.proc(), ws, deadline)
 }
 
 // UpstreamFailures returns the latest upstream failure of each server block seen in the

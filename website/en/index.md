@@ -61,6 +61,7 @@ server you already run.
   [Home Assistant behind Corvus](guides/home-assistant.md) · [Vaultwarden behind Corvus](guides/vaultwarden.md) ·
   [Immich behind Corvus](guides/immich.md) · [n8n behind Corvus](guides/n8n.md) ·
   [Forgejo or Gitea behind Corvus](guides/forgejo.md) ·
+  [Uptime Kuma behind Corvus](guides/uptime-kuma.md) ·
   [Corvus behind a Cloudflare Tunnel](guides/cloudflare-tunnel.md)
 - **Compare:** [Corvus and other reverse proxies and WAFs](compare/index.md): Nginx Proxy Manager,
   NPMplus, Caddy, Traefik, Zoraxy, BunkerWeb, SafeLine, CrowdSec, Pangolin, and when Corvus is the

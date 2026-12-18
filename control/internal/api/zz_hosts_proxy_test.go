@@ -46,6 +46,20 @@ func zzhHasField(t *testing.T, m map[string]any, field, code string) {
 	t.Fatalf("field %s:%s not reported in %v", field, code, fieldErrsOf(m))
 }
 
+func zzhHasFieldMessage(t *testing.T, m map[string]any, field, code, hint string) {
+	t.Helper()
+	zzhHasField(t, m, field, code)
+	fields, _ := m["fields"].([]any)
+	for _, entry := range fields {
+		f, _ := entry.(map[string]any)
+		message, _ := f["message"].(string)
+		if f["field"] == field && f["code"] == code && strings.Contains(message, hint) {
+			return
+		}
+	}
+	t.Fatalf("expected %s:%s to contain %q, got %v", field, code, hint, fields)
+}
+
 // zzhAs sends a request with another session cookie.
 func (e *fullEnv) zzhAs(cookie string, method, path string, body any) (int, map[string]any) {
 	e.t.Helper()
@@ -644,9 +658,7 @@ func TestZZHProxyHostCertificateRequest(t *testing.T) {
 		m := e.must(422, "POST", "/api/proxy-hosts", body)
 		zzhHasField(t, m, c.field, c.code)
 		if c.domains[0] == "intranet" {
-			if msg := fmt.Sprint(m["details"]); !strings.Contains(msg, "public domain names") {
-				t.Fatalf("expected public domain names hint, got %v", m)
-			}
+			zzhHasFieldMessage(t, m, c.field, c.code, "public domain names")
 		}
 	}
 	if len(rec.started) != 1 {

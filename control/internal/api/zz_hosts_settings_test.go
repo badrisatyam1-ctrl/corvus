@@ -453,14 +453,6 @@ func TestZZHACME(t *testing.T) {
 	if code, m := e.call("POST", "/api/certificates/acme", map[string]any{"domains": []string{"a.example.com"}, "email": "ops@example.com"}); code != 501 || m["error"] != "unavailable" {
 		t.Fatalf("issue without ACME: %d %v", code, m)
 	}
-	if code, m := e.call("POST", "/api/certificates/acme", map[string]any{"domains": []string{"https://example.com"}, "email": "ops@example.com"}); code != 422 {
-		t.Fatalf("issue with scheme: %d %v", code, m)
-	} else {
-		zzhHasField(t, m, "domains", "invalid_domain")
-		if msg := fmt.Sprint(m["details"]); !strings.Contains(msg, "without http:// or https://") {
-			t.Fatalf("expected scheme hint, got %v", m)
-		}
-	}
 	certPEM, keyPEM := selfSigned(t, 30, time.Now().Add(30*24*time.Hour), "custom.example.com")
 	custom := id(e.must(201, "POST", "/api/certificates", map[string]any{"certificate": certPEM, "private_key": keyPEM}))
 	if code, m := e.call("POST", zzhPath("/api/certificates", custom)+"/renew", nil); code != 409 || m["error"] != "not_acme" {
@@ -469,8 +461,10 @@ func TestZZHACME(t *testing.T) {
 
 	rec := &startRecorder{}
 	e.s.ACME = rec
+	m := e.must(422, "POST", "/api/certificates/acme", map[string]any{"domains": []string{"https://example.com"}, "email": "ops@example.com"})
+	zzhHasFieldMessage(t, m, "domains", "invalid_domain", "without http:// or https://")
 	e.must(400, "POST", "/api/certificates/acme", map[string]any{"domain": "x"})
-	m := e.must(422, "POST", "/api/certificates/acme", map[string]any{"domains": []string{" ", ""}, "email": "a@b"})
+	m = e.must(422, "POST", "/api/certificates/acme", map[string]any{"domains": []string{" ", ""}, "email": "a@b"})
 	zzhHasField(t, m, "domains", "required")
 	zzhHasField(t, m, "email", "invalid")
 	many := []string{}

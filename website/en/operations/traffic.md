@@ -24,8 +24,22 @@ seconds.
 Search requests by path, IP, referrer or UTM value, filter by status, and export them as **CSV**,
 **JSON** or **Combined** (nginx's standard access log format, see
 [Visitor statistics](#visitor-statistics)). Click a row to see the details: time, full request, IP,
-User-Agent, referrer, UTM values, the security rule that matched and the access-queue decision. The
-request, IP and User-Agent each have a copy button.
+User-Agent, referrer, UTM values, the request reference, the attack pattern, body inspection, rate
+limit and security rule results, the ban state, the access-queue decision and the
+[security exceptions](../security/exceptions.md) the request used. The request, IP, User-Agent and
+reference each have a copy button.
+
+### Finding a blocked request by its reference { #request-reference }
+
+Block, error and challenge pages show a **reference** (the request id, 32 hexadecimal digits); the
+JSON answers for scripts carry it as `request_id`. Paste it into the search box: the request log
+shows that request only. When it is older than the recent log, Corvus looks it up in the stored
+request log of that day and the days around it (give the **Day of the request** for older ones).
+Blocked and challenged requests are stored in the default **Notable requests** mode.
+
+**Exceptions used** lists each exception (`#12`) or Skip rule (`Security rule #7`) that changed
+something for the request, with what it skipped, and what that meant: challenge skipped, body not
+read, rate limits skipped, access queue skipped, not counted for automatic bans.
 
 ![Request log details](../img/traffic-logs.png){ .shot }
 
@@ -115,6 +129,19 @@ Blocks, rate limits, challenges, server errors, access-queue waits and sign-ins 
 [login pages](../security/login-page.md) in time order. Security rule
 matches are also listed under **Security rules → Rule events**.
 
+## Dropped access log records { #dropped-access-log-records }
+
+The gateway sends access log records to the control plane in batches and never makes a request
+wait for it. When the control plane is not listening (it is restarting) or cannot keep up, or the
+gateway has no timer left to send a batch, the records are dropped. The requests themselves were
+served or refused as usual, but the events in those records (attack detections, rule matches,
+failed sign-ins) are missing from the statistics, the automatic bans and the alerts.
+
+Dropped records are counted. The dashboard shows how many were dropped in the last hour under
+**System health**, the **Access log records dropped** [alert](alerts.md) fires on the first one,
+`/metrics` exports `corvus_access_log_dropped_total`, and the gateway log has a warning at most
+once a minute per worker process. If it keeps happening, check the CPU load of the control plane.
+
 ## Prometheus
 
 `/metrics` on the admin port exports Prometheus metrics. Create an [API token](users.md#api-tokens)
@@ -128,11 +155,13 @@ with the *Viewer* role and scrape with `Authorization: Bearer <token>`.
 | `corvus_redis_up` | — | Whether the cache DB (access queue state) is reachable |
 | `corvus_requests_total` | `host`, `class` (`2xx`, `3xx`, `4xx`, `5xx`) | Requests seen by the gateway |
 | `corvus_blocked_total` | `host`, `kind` (`exploit`, `rule`, `body`, `rate_limit`) | Requests blocked by the gateway |
+| `corvus_client_entries_evicted_total` | — | Per-client detection and request counts dropped to make room (see [automatic bans](../security/bans.md#how-detections-are-counted)) |
 | `corvus_request_duration_seconds` | `host`, `quantile` (`0.5`, `0.95`, `0.99`) | Request latency quantiles over the last 5 minutes |
 | `corvus_security_rule_hits_24h` | `rule_id` | Security rule matches in the last 24 hours |
 | `corvus_access_queue_waiting` | `room` | Visitors waiting in the access queue |
 | `corvus_access_queue_active` | `room` | Visitors currently admitted (active) in the access queue |
 | `corvus_certificate_expiry_seconds` | `certificate`, `id` | Certificate expiry as a Unix timestamp (seconds) |
+| `corvus_access_log_dropped_total` | — | Access log records the gateway could not deliver to the control plane since it started ([details](#dropped-access-log-records)) |
 
 `corvus_certificate_expiry_seconds` exports the expiry time as a Unix timestamp rather than a
 remaining duration, so subtract `time()` in alert expressions (for example, to alert within 14 days):

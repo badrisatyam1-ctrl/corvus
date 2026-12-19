@@ -10,6 +10,7 @@ import (
 
 	"corvus/control/internal/auth"
 	"corvus/control/internal/store"
+	"corvus/control/internal/traffic"
 	"corvus/control/internal/underattack"
 )
 
@@ -44,6 +45,20 @@ func zzhHasField(t *testing.T, m map[string]any, field, code string) {
 		}
 	}
 	t.Fatalf("field %s:%s not reported in %v", field, code, fieldErrsOf(m))
+}
+
+func zzhHasFieldMessage(t *testing.T, m map[string]any, field, code, hint string) {
+	t.Helper()
+	zzhHasField(t, m, field, code)
+	fields, _ := m["fields"].([]any)
+	for _, entry := range fields {
+		f, _ := entry.(map[string]any)
+		message, _ := f["message"].(string)
+		if f["field"] == field && f["code"] == code && strings.Contains(message, hint) {
+			return
+		}
+	}
+	t.Fatalf("expected %s:%s to contain %q, got %v", field, code, hint, fields)
 }
 
 // zzhAs sends a request with another session cookie.
@@ -474,8 +489,10 @@ func TestZZHBasicAuth(t *testing.T) {
 
 type zzhSampler struct{ req int64 }
 
-func (s zzhSampler) Window(string, time.Duration, time.Time) (int64, int64, int64) {
-	return s.req, 0, 30
+func (s zzhSampler) TrackClients([]string) {}
+
+func (s zzhSampler) Sample(string, time.Duration, time.Time) traffic.Sample {
+	return traffic.Sample{Requests: s.req, Counted: s.req, Secs: 30}
 }
 
 func TestZZHUnderAttack(t *testing.T) {
@@ -643,6 +660,9 @@ func TestZZHProxyHostCertificateRequest(t *testing.T) {
 		body := zzhWith(zzhHost("x.example.com"), "domains", c.domains, "certificate_request", c.req)
 		m := e.must(422, "POST", "/api/proxy-hosts", body)
 		zzhHasField(t, m, c.field, c.code)
+		if c.domains[0] == "intranet" {
+			zzhHasFieldMessage(t, m, c.field, c.code, "public domain names")
+		}
 	}
 	if len(rec.started) != 1 {
 		t.Fatalf("issuance started for a rejected order: %v", rec.started)

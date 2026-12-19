@@ -163,6 +163,9 @@ func pairError(certPEM, keyPEM []byte, err error) error {
 		}
 	}
 	if len(chain) == 0 {
+		if msg := certProblem(certPEM); msg != "" {
+			return &FieldError{"certificate", msg}
+		}
 		return &FieldError{"certificate", "certificate and key do not form a valid pair: " + err.Error()}
 	}
 	if msg := keyProblem(keyPEM); msg != "" {
@@ -185,6 +188,31 @@ func pairError(certPEM, keyPEM []byte, err error) error {
 		return &FieldError{"private_key", "the private key could not be read (" + msg + "); check that the whole key was pasted"}
 	}
 	return &FieldError{"certificate", "certificate and key do not form a valid pair: " + msg}
+}
+
+// certProblem explains a certificate box that has no CERTIFICATE block: no PEM data, a
+// private key, or a PKCS#7 bundle. Other PEM blocks return "" so pairError keeps the TLS
+// error. The first private key or PKCS#7 block decides the message.
+func certProblem(certPEM []byte) string {
+	sawPEM := false
+	for rest := certPEM; ; {
+		var blk *pem.Block
+		if blk, rest = pem.Decode(rest); blk == nil {
+			break
+		}
+		sawPEM = true
+		switch {
+		case blk.Type == "PKCS7":
+			return "this is a PKCS#7 bundle (.p7b); convert it to PEM first, for example with " +
+				"openssl pkcs7 -print_certs -in cert.p7b -out cert.pem"
+		case blk.Type == "PRIVATE KEY" || strings.HasSuffix(blk.Type, " PRIVATE KEY"):
+			return "this is a private key, not a certificate; paste it into the private key box and the certificate here"
+		}
+	}
+	if !sawPEM {
+		return "no certificate found; paste the certificate, including its -----BEGIN CERTIFICATE----- and -----END CERTIFICATE----- lines"
+	}
+	return ""
 }
 
 // keyProblem explains a private key box without a key tls.X509KeyPair can use (empty, a

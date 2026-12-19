@@ -74,6 +74,12 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if s.Traffic != nil {
+		// access log records the gateway could not deliver: their security events were
+		// not counted (automatic bans, alerts)
+		recent, total := s.Traffic.GatewayLogDrops(time.Hour, time.Now())
+		gw["log_dropped_1h"], gw["log_dropped_total"] = recent, total
+	}
 	writeJSON(w, 200, map[string]any{
 		"proxy_hosts": len(hosts), "proxy_hosts_enabled": enabled,
 		"waitrooms": len(rooms), "certificates": len(certList), "certificates_expiring": expiring,
@@ -100,10 +106,19 @@ type proxyHostInput struct {
 	Enabled        *bool    `json:"enabled"`
 	ClientIP       string   `json:"client_ip"`
 	RateLimitID    *int64   `json:"rate_limit_id"`
-	AccessListID   *int64   `json:"access_list_id"`
-	BlockExploits  bool     `json:"block_exploits"`
-	BodyInspection string   `json:"body_inspection"`
-	BodyMaxKB      int      `json:"body_max_kb"`
+	// Further policies for path prefixes; omitted = unchanged (new hosts: none).
+	RateLimitPaths *[]store.RateLimitPath `json:"rate_limit_paths"`
+	AccessListID   *int64                 `json:"access_list_id"`
+	BlockExploits  bool                   `json:"block_exploits"`
+	BodyInspection string                 `json:"body_inspection"`
+	BodyMaxKB      int                    `json:"body_max_kb"`
+	// Bodies above body_max_kb (pass | block, block applies with body inspection in block
+	// mode) and the upload paths that let them pass; omitted = unchanged (new hosts:
+	// block, no paths).
+	BodyOversize          *string   `json:"body_oversize"`
+	BodyOversizePassPaths *[]string `json:"body_oversize_pass"`
+	// Attack-pattern categories not blocked; omitted = unchanged (new hosts: none).
+	ExploitExempt *[]store.ExploitExemption `json:"exploit_exempt"`
 
 	SecurityHeaders string `json:"security_headers"` // off | basic | strict
 	// Under attack mode; omitted = unchanged (new hosts: off, default parameters).
@@ -163,6 +178,15 @@ func (in proxyHostInput) apply(h *store.ProxyHost) {
 	h.MaxUploadMB, h.UpstreamTimeoutS = in.MaxUploadMB, in.UpstreamTimeoutS
 	h.ClientIP, h.RateLimitID, h.AccessListID, h.BlockExploits = in.ClientIP, in.RateLimitID, in.AccessListID, in.BlockExploits
 	h.BodyInspection, h.BodyMaxKB, h.SecurityHeaders = in.BodyInspection, in.BodyMaxKB, in.SecurityHeaders
+	if in.BodyOversize != nil {
+		h.BodyOversize = *in.BodyOversize
+	}
+	if in.BodyOversizePassPaths != nil {
+		h.BodyOversizePassPaths = *in.BodyOversizePassPaths
+	}
+	if in.ExploitExempt != nil {
+		h.ExploitExempt = *in.ExploitExempt
+	}
 	if in.UnderAttack != nil {
 		h.UnderAttack = *in.UnderAttack
 	}
@@ -171,6 +195,9 @@ func (in proxyHostInput) apply(h *store.ProxyHost) {
 	}
 	if in.Locations != nil {
 		h.Locations = *in.Locations
+	}
+	if in.RateLimitPaths != nil {
+		h.RateLimitPaths = *in.RateLimitPaths
 	}
 	if in.ExtraTargets != nil {
 		h.ExtraTargets = *in.ExtraTargets
@@ -247,9 +274,27 @@ func checkProxyHost(r *http.Request, tx *store.Store, h *store.ProxyHost) error 
 			errs = append(errs, validate.FieldError{Field: "waitroom_id", Code: "not_found", Message: "access queue does not exist"})
 		}
 	}
+	var limits []*store.RateLimit // enabled policies used together on the host
 	if h.RateLimitID != nil {
-		if _, err := tx.RateLimitByID(ctx, *h.RateLimitID); err != nil {
+		rl, err := tx.RateLimitByID(ctx, *h.RateLimitID)
+		if err != nil {
 			errs = append(errs, validate.FieldError{Field: "rate_limit_id", Code: "not_found", Message: "rate limit policy does not exist"})
+		} else if rl.Enabled {
+			limits = append(limits, rl)
+		}
+	}
+	for i, p := range h.RateLimitPaths {
+		rl, err := tx.RateLimitByID(ctx, p.RateLimitID)
+		if err != nil {
+			errs = append(errs, validate.FieldError{Field: fmt.Sprintf("rate_limit_paths[%d].rate_limit_id", i), Code: "not_found", Message: "rate limit policy does not exist"})
+			continue
+		}
+		if rl.Enabled {
+			limits = append(limits, rl)
+			if err := validate.RateLimitsCompatible(limits); err != nil {
+				errs = append(errs, validate.FieldError{Field: fmt.Sprintf("rate_limit_paths[%d].rate_limit_id", i), Code: "incompatible", Message: err.Error()})
+				limits = limits[:len(limits)-1]
+			}
 		}
 	}
 	if h.AccessListID != nil {
@@ -343,8 +388,10 @@ func (s *Server) createProxyHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A new host verifies the certificate of an HTTPS backend unless the request says
-	// otherwise (hosts from before the setting keep "off", see migration 0037).
-	h := &store.ProxyHost{BackendTLS: store.BackendTLS{Verify: true}}
+	// otherwise (hosts from before the setting keep "off", see migration 0037). With body
+	// inspection in block mode it refuses bodies above the inspection limit unless the
+	// request says otherwise (hosts from before the setting let them pass, migration 0038).
+	h := &store.ProxyHost{BackendTLS: store.BackendTLS{Verify: true}, BodyOversize: store.BodyOversizeBlock}
 	in.apply(h)
 	var cert *store.Certificate
 	var newCred *store.DNSCredential

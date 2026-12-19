@@ -43,6 +43,7 @@ cleanup() {
   for id in $(c $A/api/rate-limits | js "' '.join(str(x['id']) for x in d if x['name'].startswith('itest'))"); do c -o /dev/null -X DELETE $A/api/rate-limits/$id; done
   for id in $(c $A/api/signin-users | js "' '.join(str(x['id']) for x in d if x['username'].startswith('itest'))"); do c -o /dev/null -X DELETE $A/api/signin-users/$id; done
   for id in $(c $A/api/signin-groups | js "' '.join(str(x['id']) for x in d if x['name'].startswith('itest'))"); do c -o /dev/null -X DELETE $A/api/signin-groups/$id; done
+  for id in $(c $A/api/security-exceptions | js "' '.join(str(x['id']) for x in d if x['name'].startswith('itest'))" 2>/dev/null); do c -o /dev/null -X DELETE $A/api/security-exceptions/$id; done
 }
 cleanup
 AUTOBAN=$(c $A/api/settings/autoban)
@@ -81,6 +82,8 @@ chk "$(code "$G/?page_id=1&pagename=..%2f..%2fpearcmd")" 403 "pearcmd LFI chain 
 chk "$(code "$G/@fs/app/config.json?import&raw??")" 403 "Vite /@fs/ blocked"
 chk "$(code "$G/search?q=%EA%B5%AD%EC%96%B4")" 200 "Korean query (%AD bytes) not a false positive"
 curl -s -H 'X-Middleware-Subrequest: middleware:middleware:middleware' "$G/echo" | grep -i 'x-middleware-subrequest' >/dev/null && bad "X-Middleware-Subrequest forwarded" || ok "X-Middleware-Subrequest stripped (CVE-2025-29927)"
+curl -s -H 'X-Original-URL: /itest-override' -H 'X-Rewrite-URL: /itest-override' "$G/echo" | grep -i 'itest-override' >/dev/null && bad "URL override headers forwarded" || ok "X-Original-URL / X-Rewrite-URL stripped"
+curl -s -H 'True-Client-IP: 6.6.6.6' -H 'X-Client-IP: 6.6.6.6' -H 'X-Cluster-Client-IP: 6.6.6.6' -H 'CF-Connecting-IP: 6.6.6.6' "$G/echo" | grep '6\.6\.6\.6' >/dev/null && bad "spoofed client-address header forwarded" || ok "client-address headers overwritten"
 
 echo "[forwarded Host]"
 # The upstream sees the name nginx validated (lowercased) plus the visitor's port, for
@@ -282,6 +285,8 @@ chk "$(post -F 'title=report' -F "file=@$TN/file.json" "$G/upload")" 200 "upload
 chk "$(curl -s -o /dev/null -w '%{http_code}' "$G/plain-get")" 200 "requests without a body are unaffected"
 chk "$(put_host ',"body_inspection":"block","body_max_kb":16')" 200 "body limit 16 KiB"
 { printf '{"pad":"'; head -c 40000 /dev/zero | tr '\0' 'a'; printf '","__proto__":{}}'; } > "$T/big.json"
+chk "$(post -H 'Content-Type: application/json' --data-binary "@$TN/big.json" "$G/api")" 413 "body above the limit refused (new hosts in block mode)"
+chk "$(put_host ',"body_inspection":"block","body_max_kb":16,"body_oversize":"pass"')" 200 "bodies above the limit let through"
 chk "$(post -H 'Content-Type: application/json' --data-binary "@$TN/big.json" "$G/api")" 200 "body above the limit is passed (not inspected)"
 chk "$(put_host ',"body_inspection":"log"')" 200 "body inspection: log only"
 chk "$(post -H 'Content-Type: application/json' --data-binary '{"x":{"__proto__":{}}}' "$G/api-log")" 200 "log mode does not block"
@@ -350,7 +355,12 @@ CHB=$(rule "$(cond itest-ch-block block '' '{"field":"http.path","operator":"eq"
 chk "$(c $A/api/security-rules | js "[(r['action'], r['challenge_mode'], r['challenge_ttl_s'], r['challenge_bind']) for r in d if r['id']==$CHC][0]")" "('challenge', 'cookie', 86400, 'ip')" "challenge rule stored with defaults"
 chk "$(c -o /dev/null -w '%{http_code}' -X POST $A/api/security-rules -d "$(cond itest-bad challenge ',"challenge_difficulty":30' '{"field":"http.path","operator":"eq","value":["/x"]}')")" 422 "challenge difficulty above 24 rejected"
 CJ=$(mktemp)
-R=$(curl -s -D - -c "$CJ" -b "$CJ" "$G/itest-ch-cookie/page?x=1")
+# a browser page load (Sec-Fetch-Mode: navigate) gets the challenge page; other requests
+# get a JSON answer with the same status and headers
+NAV=(-H 'Sec-Fetch-Mode: navigate' -H 'Accept: text/html')
+CJS=$(curl -s -D - "$G/itest-ch-cookie/page?x=1" | tr -d '\r')
+grep -q '"error":"challenge_required"' <<<"$CJS" && ok "challenge for a non-page request: JSON answer" || bad "challenge for a non-page request: $(tail -1 <<<"$CJS")"
+R=$(curl -s -D - -c "$CJ" -b "$CJ" "${NAV[@]}" "$G/itest-ch-cookie/page?x=1")
 chk "$(echo "$R" | status)" 403 "cookie challenge: first request gets the challenge page"
 grep -qi '^cache-control: no-store' <<<"$R" && ok "challenge page is not cacheable" || bad "challenge page without Cache-Control: no-store"
 grep -qi '^x-corvus-challenge: cookie' <<<"$R" && ok "challenge mode header" || bad "no X-Corvus-Challenge header"
@@ -373,7 +383,7 @@ grep -qi 'evil' < <(grep -i '^location:' <<<"$V") && bad "open redirect: $(grep 
 # js mode: compute the proof of work here (difficulty 12 ≈ 4k hashes)
 CHJ=$(rule "$(cond itest-ch-js challenge ',"challenge_mode":"js","challenge_difficulty":12,"challenge_ttl_s":300' '{"field":"http.path","operator":"starts_with","value":["/itest-ch-js"]}')")
 JJ=$(mktemp)
-P=$(curl -s -c "$JJ" -b "$JJ" "$G/itest-ch-js/x")
+P=$(curl -s -c "$JJ" -b "$JJ" "${NAV[@]}" "$G/itest-ch-js/x")
 grep -q 'data-mode="js" data-bits="12"' <<<"$P" && ok "js challenge page with difficulty 12" || bad "js challenge page"
 chk "$(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" "$G/itest-ch-js/x")" 403 "a cookie-check pass does not satisfy a js challenge"
 TOK=$(echo "$P" | field t)
@@ -411,7 +421,7 @@ chk "$(c $A/api/under-attack | js "[(s['mode'], s['active']) for s in d if s['ho
 UAA=$(rule "$(cond itest-ua-allow allow '' '{"field":"http.path","operator":"starts_with","value":["/itest-ua-allowed"]}')")
 UAB=$(rule "$(cond itest-ua-block block '' '{"field":"http.path","operator":"starts_with","value":["/itest-ua-blocked"]}')")
 UJ=$(mktemp)
-R=$(curl -s -D - -c "$UJ" -b "$UJ" "$G/itest-ua/page?x=1")
+R=$(curl -s -D - -c "$UJ" -b "$UJ" "${NAV[@]}" "$G/itest-ua/page?x=1")
 chk "$(echo "$R" | status)" 403 "under attack: request without a pass gets the challenge"
 grep -qi '^x-corvus-challenge: cookie' <<<"$R" && ok "under attack: cookie challenge page" || bad "under attack: no X-Corvus-Challenge header"
 TOK=$(echo "$R" | field t)
@@ -510,7 +520,8 @@ GF=$(c -X POST $A/api/signin-groups -d '{"name":"itest-family"}' | js "d['id']")
 GO=$(c -X POST $A/api/signin-groups -d '{"name":"itest-other"}' | js "d['id']")
 UA=$(c -X POST $A/api/signin-users -d "{\"username\":\"itest-alice\",\"password\":\"alice-pass-123\",\"group_ids\":[$GF]}" | js "d['id']")
 c -o /dev/null -X POST $A/api/signin-users -d "{\"username\":\"itest-bob\",\"password\":\"bob-pass-1234\",\"group_ids\":[$GO]}"
-c -o /dev/null -X POST $A/api/signin-users -d "{\"username\":\"itest-carol\",\"password\":\"carol-pass-12\",\"totp_required\":true,\"group_ids\":[$GF]}"
+CEC=$(c -X POST $A/api/signin-users -d "{\"username\":\"itest-carol\",\"password\":\"carol-pass-12\",\"totp_required\":true,\"group_ids\":[$GF]}" | js "d.get('enroll_code', '')")
+[ -n "$CEC" ] && ok "two-step user created with an enrolment code" || bad "no enrolment code for a new two-step user"
 chk "$(lput "\"login\":{\"enabled\":true,\"mode\":\"users\",\"group_ids\":[$GF],\"pass_user\":true}")" 200 "users mode for one group, user name passed to the app"
 sleep 1
 rm -f "$T/login.jar"
@@ -545,9 +556,10 @@ grep -q 'src="data:image/png;base64,' "$T/lp.html" && ok "enrolment shows the QR
 KEY=$(sed -n 's/.*<div class="key"[^>]*>\([A-Z2-7]*\)<\/div>.*/\1/p' "$T/lp.html")
 [ -n "$KEY" ] && ok "enrolment shows the key" || bad "no key on the enrolment page"
 ST=$(field step < "$T/lp.html")
-chk "$(lpost --data-urlencode "csrf=$(field csrf < "$T/lp.html")" --data-urlencode "r=/hdr" --data-urlencode "step=$ST" --data-urlencode "code=$(totp "$KEY" 5)" | status)" 401 "wrong code refused"
+chk "$(lpost --data-urlencode "csrf=$(field csrf < "$T/lp.html")" --data-urlencode "r=/hdr" --data-urlencode "step=$ST" --data-urlencode "enroll_code=$CEC" --data-urlencode "code=$(totp "$KEY" 5)" | status)" 401 "wrong code refused"
 grep -q 'data-error="code"' "$T/lp.html" && ok "wrong code: asked again" || bad "wrong code page"
-chk "$(lpost --data-urlencode "csrf=$(field csrf < "$T/lp.html")" --data-urlencode "r=/hdr" --data-urlencode "step=$ST" --data-urlencode "code=$(totp "$KEY" 0)" | status)" 303 "enrolled with the authenticator code"
+chk "$(lpost --data-urlencode "csrf=$(field csrf < "$T/lp.html")" --data-urlencode "r=/hdr" --data-urlencode "step=$ST" --data-urlencode "enroll_code=$CEC" --data-urlencode "code=$(totp "$KEY" 0)" | status)" 200 "enrolled with the authenticator code"
+grep -q 'data-state="recovery"' "$T/lp.html" && ok "enrolment shows the recovery codes once" || bad "no recovery codes after enrolment"
 chk "$(lstatus -b "$LJ" "$G/hdr")" 200 "two-step user signed in"
 rm -f "$T/login.jar"
 chk "$(lsign itest-carol carol-pass-12)" 200 "next sign-in asks for the code"
@@ -592,6 +604,8 @@ chk "$(code "$G/wp-json/batch/v1")" 200 "exempt admin network passes the virtual
 chk "$(c -o /dev/null -w '%{http_code}' -X PUT $A/api/ip-lists/$TL -d '{"name":"itest-admins","items":["10.9.9.9"]}')" 200 "exemption list changed and deployed"
 chk "$(code "$G/wp-json/batch/v1")" 403 "virtual patch blocks everyone else"
 chk "$(code "$G/?rest_route=%2Fbatch%2Fv1")" 403 "virtual patch covers the rest_route variant"
+chk "$(code "$G/?rest.route=/%62atch/v1")" 403 "virtual patch covers PHP name mangling and encoded values"
+chk "$(code -X POST --data 'rest%5Froute=%2Fbatch%2Fv1' "$G/")" 403 "virtual patch covers rest_route in a form body"
 c -o /dev/null -X DELETE $A/api/security-rules/$TR; c -o /dev/null -X DELETE $A/api/ip-lists/$TL
 chk "$(c -o /dev/null -w '%{http_code}' -X POST $A/api/security-rules/from-template -d '{"template_id":"nope"}')" 422 "unknown template rejected"
 chk "$(c $A/api/managed-rules | js "d['signatures']>=8 and d['templates']>=10")" True "managed rule bundle status"
@@ -1023,6 +1037,84 @@ chk "$(c "$A/api/traffic/events?range=1h" | js "any(e['kind'] in ('rate_limited'
 put_host ',"waitroom_id":null' >/dev/null
 c -o /dev/null -X DELETE $A/api/waitrooms/$WR
 rm -f "$WQ"
+
+echo "[security exceptions]"
+# exc NAME SKIPS MATCH [EXTRA]: create an exception on the test host and print its id
+exc() { c -X POST $A/api/security-exceptions -d "{\"name\":\"$1\",\"reason\":\"itest\",\"host_ids\":[$HOST1],\"skips\":$2,\"match\":{\"groups\":[[$3]]}${4:-}}" | js "d['exception']['id']"; }
+under() { echo "{\"field\":\"http.path_normalized\",\"operator\":\"under\",\"value\":[\"$1\"]}"; }
+put_host ',"block_exploits":true' >/dev/null
+chk "$(c -o /dev/null -w '%{http_code}' -X POST $A/api/security-exceptions -d "{\"name\":\"itest-x\",\"host_ids\":[$HOST1],\"skips\":[\"exploits:sqli\"],\"match\":{\"groups\":[[$(under /x)]]}}")" 422 "exception without a reason rejected"
+chk "$(c -o /dev/null -w '%{http_code}' -X POST $A/api/security-exceptions -d "{\"name\":\"itest-x\",\"reason\":\"r\",\"host_ids\":[$HOST1],\"skips\":[\"body:regex-error\"],\"match\":{\"groups\":[[$(under /x)]]}}")" 422 "evasion result not skippable"
+chk "$(c -X POST $A/api/security-exceptions -d "{\"name\":\"itest-x\",\"reason\":\"r\",\"host_ids\":[$HOST1],\"skips\":[\"waitroom\"],\"match\":{\"groups\":[[$(under /x)]]}}" | js "[f['message'] for f in d['fields'] if f['code']=='confirm_required']")" "['capacity_hole']" "access queue skip needs confirming"
+EX1=$(exc itest-search '["exploits:sqli"]' "$(under /itest-search)")
+sleep 2
+chk "$(code "$G/itest-search?q=union%20select%201")" 200 "exception: SQL pattern on /itest-search passes"
+chk "$(code "$G/itest-other?q=union%20select%201")" 403 "same query elsewhere still refused"
+chk "$(code "$G/itest-search?q=%3Cscript%3Ealert(1)")" 403 "another category on the same path still refused"
+chk "$(code "$G/itest-search%2f..%2fadmin?q=union%20select%201")" 403 "path hiding separators: exception not applied"
+sleep 2
+chk "$(c "$A/api/traffic/logs?limit=50&q=/itest-search" | js "[l.get('exc') for l in d['items'] if l['status']==200][:1]")" "[':$EX1>exploits:sqli']" "request log names the exception used"
+# reference on the block page finds the logged request
+RID=$(curl -s "$G/itest-other?q=union%20select%202" | sed -n 's/.*Request ID<\/dt><dd>\([0-9a-f]\{32\}\)<.*/\1/p')
+sleep 2
+chk "$(c "$A/api/traffic/logs/ref/$RID?t=$(date +%s)" | js "(d['item']['rid'], d['item']['path'], d['item']['status'])")" "('$RID', '/itest-other', 403)" "block page reference finds the request"
+chk "$(c "$A/api/traffic/logs?q=$RID" | js "len(d['items'])")" 1 "searching the reference shows that request only"
+# under attack: /itest-api skips the challenge
+EX2=$(exc itest-api '["challenge"]' "$(under /itest-api)" ',"confirm":["capacity_hole"]')
+put_host ',"block_exploits":true,"under_attack":"on","under_attack_config":{"mode":"cookie"}' >/dev/null
+sleep 2
+chk "$(code "$G/itest-api/v1")" 200 "under attack: exception skips the challenge on /itest-api"
+chk "$(code "${NAV[@]}" "$G/itest-page")" 403 "under attack: other paths challenged"
+J403=$(curl -s -H 'Accept: application/json' "$G/itest-page")
+chk "$(echo "$J403" | js "len(d.get('request_id',''))")" 32 "JSON challenge answer carries request_id"
+put_host ',"block_exploits":true,"under_attack":"off"' >/dev/null
+# access queue: a webhook from an allowed address skips it, another address queues
+WR2=$(c -X POST $A/api/waitrooms -d '{"name":"itest-queue-x","capacity":1000,"max_new_per_ip":0}' | js "d['waitroom']['id']")
+put_host ",\"block_exploits\":true,\"waitroom_id\":$WR2,\"waitroom_path\":\"/\"" >/dev/null
+EX3=$(exc itest-hook '["waitroom"]' "$(under /itest-hook),{\"field\":\"ip.src\",\"operator\":\"in\",\"value\":[\"$ip\"]}" ',"confirm":["capacity_hole"]')
+sleep 2
+chk "$(code -H 'Accept: application/json' "$G/itest-hook/pay")" 200 "webhook from the allowed address skips the access queue"
+chk "$(code -H 'Accept: application/json' "$G/itest-nohook")" 429 "other paths still go through the queue"
+c -o /dev/null -X PUT $A/api/security-exceptions/$EX3 -d "{\"name\":\"itest-hook\",\"reason\":\"itest\",\"host_ids\":[$HOST1],\"skips\":[\"waitroom\"],\"match\":{\"groups\":[[$(under /itest-hook),{\"field\":\"ip.src\",\"operator\":\"in\",\"value\":[\"192.0.2.1\"]}]]},\"confirm\":[\"capacity_hole\"]}"
+sleep 2
+chk "$(code -H 'Accept: application/json' "$G/itest-hook/pay")" 429 "webhook path from another address queues"
+sleep 2
+chk "$(c "$A/api/traffic/logs?limit=50&q=/itest-hook/pay" | js "sorted({l.get('wr') for l in d['items']})")" "['cookie-check', 'exempt']" "queue decision logged as exempt"
+put_host ',"block_exploits":true,"waitroom_id":null' >/dev/null
+c -o /dev/null -X DELETE $A/api/waitrooms/$WR2
+# autoban: refusals on a path with an autoban exception do not ban
+BBX=$(rule "$(cond itest-bb-block block '' '{"field":"http.path","operator":"starts_with","value":["/itest-nb"]}')")
+EX4=$(exc itest-nb '["autoban"]' "$(under /itest-nb)")
+# the refusals of the sections above are still inside the 60 s window: a ban lifted now
+# makes only what this client does next count (autoban.Evaluate)
+BLB=$(c -X POST $A/api/bans -d "{\"ip\":\"$ip\",\"duration_s\":600,\"reason\":\"itest\"}" | js "d['id']")
+c -o /dev/null -X DELETE $A/api/bans/$BLB
+c -o /dev/null -X PUT $A/api/settings/autoban -d '{"enabled":true,"threshold":3,"window_s":60,"duration_s":120,"include_scans":false,"scan_threshold":200,"exempt":[],"bad_behaviour":true,"bad_behaviour_codes":[403],"bad_behaviour_threshold":3,"bad_behaviour_window_s":60}'
+sleep 11
+for i in 1 2 3 4 5 6; do code "$G/itest-nb/x$i?q=union%20select" >/dev/null; done
+sleep 6
+chk "$(code "$G/itest-after-nb")" 200 "refusals with an autoban exception create no ban"
+chk "$(c $A/api/bans | js "[b['source'] for b in d if b['ip']=='$ip']")" "[]" "no automatic ban listed"
+c -o /dev/null -X PUT $A/api/settings/autoban -d '{"enabled":false,"threshold":20,"window_s":600,"duration_s":900,"include_scans":false,"scan_threshold":200,"exempt":[],"bad_behaviour":false}'
+for id in $(c $A/api/bans | js "' '.join(str(b['id']) for b in d if b['ip']=='$ip')"); do c -o /dev/null -X DELETE $A/api/bans/$id; done
+c -o /dev/null -X DELETE $A/api/security-rules/$BBX
+# expiry: the gateway stops applying an expired exception on its own (corvus-control
+# redeploys too, within 30 s; checked right after the expiry, before that can happen)
+EXP=$(date -u -d "@$(( $(date +%s) + 25 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || $PY -c 'import datetime,sys; print((datetime.datetime.utcnow()+datetime.timedelta(seconds=25)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+EX5=$(exc itest-exp '["exploits:sqli"]' "$(under /itest-exp)" ",\"expires_at\":\"$EXP\"")
+sleep 3
+chk "$(code "$G/itest-exp?q=union%20select%201")" 200 "exception applies before its expiry"
+sleep 24
+chk "$(code "$G/itest-exp?q=union%20select%201")" 403 "expired exception no longer applies"
+# error_page: the skip state survives the internal redirect to the error page
+EH2=$(c -X POST $A/api/proxy-hosts -d '{"domains":["excerr.corvus.test"],"forward_scheme":"http","forward_host":"demo","forward_port":1,"block_exploits":true}' | js "d.get('id') or d.get('proxy_host',{}).get('id')")
+EX6=$(c -X POST $A/api/security-exceptions -d "{\"name\":\"itest-err\",\"reason\":\"itest\",\"host_ids\":[$EH2],\"skips\":[\"exploits:sqli\",\"autoban\"],\"match\":{\"groups\":[[$(under /)]]}}" | js "d['exception']['id']")
+sleep 2
+chk "$(code -H 'Host: excerr.corvus.test' "$G/e?q=union%20select%201")" 502 "skipped detection reaches the backend (502 error page)"
+sleep 2
+chk "$(c "$A/api/traffic/logs?limit=20&q=/e" | js "[ (l['status'], (l.get('exc') or '').split(':')[0]) for l in d['items'] if l['host']=='excerr.corvus.test'][:1]")" "[(502, 'a')]" "exceptions field kept across the error page"
+c -o /dev/null -X DELETE $A/api/proxy-hosts/$EH2
+for id in $EX1 $EX2 $EX3 $EX4 $EX5 $EX6; do c -o /dev/null -X DELETE $A/api/security-exceptions/$id; done
 
 echo "[ipv6]"
 # IPv4 keeps working whatever CORVUS_IPV6 decided; IPv6 is checked only when the server

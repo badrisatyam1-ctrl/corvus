@@ -24,7 +24,10 @@ import { pagesStrings } from "./fr/pages";
 import { consoleHostStrings } from "./fr/consolehost";
 import { challengeStrings } from "./fr/challenge";
 import { underAttackStrings } from "./fr/underattack";
+import { exceptionsStrings } from "./fr/exceptions";
 import { signinStrings } from "./fr/signin";
+import { inspectionStrings } from "./fr/inspection";
+import { signinSecStrings } from "./fr/signinsec";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
 import type { AuditLabels } from "../lib/audit";
@@ -83,6 +86,7 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "Aucune file d'accès", noRoomsDesc: "Créez une file d'accès pour afficher son état en direct ici.",
   systemHealth: "État du système", controlPlane: "Serveur de contrôle",
   redisDown: "La base de cache est injoignable. Les files d'accès appliquent leur propre politique de défaillance (fail-open / fail-closed).",
+  logDropsNote: "{n} entrées du journal d'accès n'ont pas pu être transmises à corvus-control au cours de la dernière heure. Leurs événements de sécurité (attaques détectées, échecs de connexion) n'ont pas été comptés pour les bannissements automatiques et les alertes.",
   cacheDb: "Base de cache",
   recentActivity: "Activité récente", noActivity: "Aucune activité pour le moment", expiringCerts: "Certificats arrivant à expiration", noExpiring: "Aucun certificat n'expire prochainement",
   noExpiringDesc: "Les certificats expirant dans les 30 jours seront signalés.", daysLeft: "{n} jours restants", expired: "Expiré", manageCerts: "Gérer les certificats",
@@ -251,12 +255,13 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "Échec d'émission de certificat", ruled_acme_failed: "Alerte en cas d'échec de l'émission ou du renouvellement ACME.",
   rule_deploy_failed: "Échec du déploiement", ruled_deploy_failed: "Alerte lorsque la passerelle rejette la configuration générée.",
   rule_login_failed: "Échecs de connexion administrateur", ruled_login_failed: "Alerte lorsque les échecs de connexion dans la fenêtre dépassent le seuil.",
+  rule_log_dropped: "Journaux d'accès perdus", ruled_log_dropped: "Alerte lorsque la passerelle ne peut pas transmettre les journaux d'accès à corvus-control. Leurs événements de sécurité ne comptent ni pour les bannissements automatiques ni pour les autres alertes.",
   thrl_error_rate: "Taux 5xx ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "vs moyenne", thrl_rate_limited: "Bloquées ≥", thrl_exploit: "Détectées ≥",
   thrl_waitroom_queue: "En attente ≥", thrl_cert_expiry: "Jours restants ≤", thrl_login_failed: "Échecs ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "Pic du taux d'erreurs 5xx · {s}", alt_latency_p95: "Latence dégradée · {s}", alt_traffic_spike: "Pic de trafic", alt_rate_limited: "Hausse des requêtes limitées · {s}", alt_exploit: "Hausse des tentatives d'exploit · {s}",
   alt_security_events: "Hausse des événements de sécurité · {s}", alt_attack_source: "Attaques répétées depuis {s}", alt_scan_suspect: "Scanner suspecté · {s}", alt_waitroom_queue: "Attente dans la file d'accès · {s}", alt_redis_down: "Base de cache déconnectée",
-  alt_cert_expiry: "Certificat arrivant à expiration · {s}", alt_acme_failed: "Échec d'émission/renouvellement du certificat · {s}", alt_deploy_failed: "Configuration rejetée · version #{s}", alt_login_failed: "Échecs répétés de connexion administrateur",
+  alt_cert_expiry: "Certificat arrivant à expiration · {s}", alt_acme_failed: "Échec d'émission/renouvellement du certificat · {s}", alt_deploy_failed: "Configuration rejetée · version #{s}", alt_login_failed: "Échecs répétés de connexion administrateur", alt_log_dropped: "Journaux d'accès perdus",
   // users
   navUsers: "Utilisateurs", usersDesc: "Gérez qui peut accéder à la console et avec quelles autorisations.",
   roleAdmin: "Administrateur", roleOperator: "Opérateur", roleViewer: "Lecteur",
@@ -298,13 +303,13 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "Hôtes proxy pour lesquels cette règle est évaluée.", selectedHosts: "Hôtes sélectionnés", manageIpLists: "Gérer les listes d'IP →",
   condGroupN: "Groupe de conditions {n}", addAndCond: "Ajouter une condition (et)", addOrGroup: "Ajouter un groupe (ou)", exprLimits: "Jusqu'à {g} groupes × {c} conditions chacun",
   connector: "Connecteur de conditions", connAnd: "Et", connOr: "Ou",
-  condFieldN: "Champ de la condition {n}", condOpN: "Opérateur de la condition {n}", condValueN: "Valeur de la condition {n}", headerNameN: "Nom d'en-tête de la condition {n}", removeCondN: "Supprimer la condition {n}",
+  condFieldN: "Champ de la condition {n}", condOpN: "Opérateur de la condition {n}", condValueN: "Valeur de la condition {n}", argNameN: "Nom d'argument de la condition {n}", headerNameN: "Nom d'en-tête de la condition {n}", removeCondN: "Supprimer la condition {n}",
   noIpListsYet: "Aucune liste d'IP", searchCountry: "Rechercher un nom ou un code de pays", tagLineHint: "Saisissez une valeur et appuyez sur Entrée",
   caseInsensitive: "Ignorer la casse", geoipMissingCond: "La base de données des pays est indisponible : cette condition ne correspond donc jamais pour le moment.",
   fieldRequired: "Obligatoire", fixHighlighted: "Corrigez les champs en surbrillance et enregistrez à nouveau.",
   errNoConditions: "Ajoutez au moins une condition", errTooManyGroups: "{n} groupes maximum", errTooManyConds: "{n} conditions maximum par groupe",
   errValueRequired: "Saisissez une valeur", errOneValue: "Cet opérateur n'accepte qu'une seule valeur", errTooManyValues: "{n} valeurs maximum",
-  errValueTooLong: "Chaque valeur peut comporter au plus {n} caractères", errBadIp: "Certaines valeurs ne sont pas des IP ou CIDR valides", errHeaderName: "Saisissez un nom d'en-tête valide",
+  errValueTooLong: "Chaque valeur peut comporter au plus {n} caractères", errBadIp: "Certaines valeurs ne sont pas des IP ou CIDR valides", errArgName: "Saisissez un nom d'argument valide (lettres, chiffres, _ . - [ ])", errHeaderName: "Saisissez un nom d'en-tête valide",
   errRegexTooLong: "L'expression régulière peut comporter au plus {n} caractères", errBadRegex: "Expression régulière non valide", errHostsRequired: "Sélectionnez au moins un hôte",
   rule: "Règle", country: "Pays", searchRuleEvents: "Rechercher une IP, un chemin ou un hôte", noRuleEvents: "Aucun événement de règle",
   noRuleEventsDesc: "Les requêtes correspondant à une règle s'affichent ici, les plus récentes en premier.",
@@ -349,14 +354,17 @@ export const fr: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...consoleStrings,
 };
 
 export const frRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "Adresse IP", "ip.country": "Pays", "http.host": "Hôte", "http.path": "Chemin", "http.query": "Chaîne de requête",
-    "http.method": "Méthode", "http.user_agent": "User-Agent", "http.user_agent_list": "Liste de User-Agent", "http.referer": "Referer", "http.header": "En-tête de requête", "http.body": "Corps de la requête", "http.scheme": "Schéma",
+    "ip.src": "Adresse IP", "ip.country": "Pays", "http.host": "Hôte", "http.path": "Chemin", "http.path_normalized": "Chemin (normalisé)", "http.query": "Chaîne de requête", "http.query_decoded": "Chaîne de requête (décodée)", "http.query_arg": "Argument de requête", "http.body_arg": "Argument du corps",
+    "http.method": "Méthode", "http.user_agent": "User-Agent", "http.user_agent_list": "Liste de User-Agent", "http.referer": "Referer", "http.header": "En-tête de requête", "http.body": "Corps de la requête", "http.scheme": "Schéma", "http.body_state": "État d'inspection du corps",
   },
   op: {
     in: "est dans", not_in: "n'est pas dans", eq: "est égal à", ne: "est différent de", contains: "contient", not_contains: "ne contient pas",
@@ -372,7 +380,7 @@ export const frAuditLabels: AuditLabels = {
   area: {
     proxy_host: "Hôte proxy", stream: "Flux", redirection_host: "Hôte de redirection", waitroom: "File d'accès", certificate: "Certificat", dns_credential: "Identifiants DNS", deploy: "Déploiement", auth: "Authentification", setup: "Configuration",
     rate_limit: "Limitation de débit", access_list: "Authentification Basic", security_rule: "Règle de sécurité", ip_list: "Liste d'IP", geoip: "Base des pays", settings: "Paramètres", network: "Réseau", import: "Importation", mfa: "MFA", user: "Compte", ban: "Blocage d'IP", autoban: "Blocage automatique", sso: "SSO", token: "Jeton d'API", alert_channel: "Canal d'alerte", alert_rules: "Règles d'alerte", backup: "Sauvegarde", managed_rules: "Règles gérées", page: "Page", retention: "Conservation des données", unknown_hosts: "Hôtes inconnus",
-    traffic: "Trafic", under_attack: "Mode « sous attaque »", signin_user: "Utilisateur de connexion", signin_group: "Groupe de connexion",
+    traffic: "Trafic", under_attack: "Mode « sous attaque »", signin_user: "Utilisateur de connexion", signin_group: "Groupe de connexion", exception: "Exception de sécurité",
   },
   verb: {
     create: "· création", update: "· modification", delete: "· suppression", upload: "· importation", apply: "· application", rollback: "· retour arrière", login: "· connexion", logout: "· déconnexion",

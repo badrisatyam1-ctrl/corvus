@@ -22,8 +22,20 @@ description: "트래픽 관제로 호스트별·경로별 요청, 오류, 응답
 
 경로, IP, 유입 출처, UTM 값으로 요청을 검색하고, 상태로 거르고, **CSV**, **JSON**, **Combined**(nginx의
 표준 액세스 로그 형식, [방문자 통계](#visitor-statistics) 참고)로 내보낼 수 있습니다. 행을 누르면 시각,
-전체 요청, IP, User-Agent, 유입 출처, UTM 값, 일치한 보안 규칙, 접속 대기열 판정 같은 상세 정보가
-보입니다. 요청, IP, User-Agent에는 각각 복사 버튼이 있습니다.
+전체 요청, IP, User-Agent, 유입 출처, UTM 값, 요청 참조 ID, 공격 패턴·본문 검사·Rate Limit·보안 규칙
+결과, 차단 상태, 접속 대기열 판정, 그 요청에 적용된 [보안 예외](../security/exceptions.md) 같은 상세
+정보가 보입니다. 요청, IP, User-Agent, 참조 ID에는 각각 복사 버튼이 있습니다.
+
+### 참조 ID로 차단된 요청 찾기 { #request-reference }
+
+차단·오류·챌린지 페이지에는 **참조 ID**(요청 ID, 16진수 32자)가 표시되고, 스크립트에 보내는 JSON 응답에는
+`request_id`로 들어 있습니다. 검색창에 붙여 넣으면 그 요청만 보입니다. 최근 로그에 없으면 그날과 앞뒤
+하루의 저장된 요청 로그에서 찾습니다(오래된 요청은 **요청 날짜**를 지정하세요). 차단되거나 챌린지를 받은
+요청은 기본값인 **주요 요청만** 모드에서도 저장됩니다.
+
+**적용된 예외**에는 그 요청에서 무언가를 바꾼 예외(`#12`)나 검사 건너뛰기 규칙(`보안 규칙 #7`)이 건너뛴
+검사와 함께 표시되고, 그 의미(챌린지 건너뜀, 본문 읽지 않음, Rate Limit 건너뜀, 접속 대기열 건너뜀, 자동 차단
+집계 안 함)가 이어집니다.
 
 ![요청 로그 상세](../img/traffic-logs.png){ .shot }
 
@@ -111,6 +123,18 @@ IP 마스킹**을 켜면 트래픽 관제에서 내보낸 파일의 IP도 가려
 로그인 성공·실패를 시간순으로 보여 줍니다. 보안 규칙 일치는
 **보안 규칙 → 규칙 이벤트**에도 나열됩니다.
 
+## 접근 로그 유실 { #dropped-access-log-records }
+
+게이트웨이는 접근 로그를 묶어서 컨트롤 플레인에 보내고, 이 때문에 요청을 기다리게 하지 않습니다. 컨트롤
+플레인이 받을 준비가 안 되었거나(재시작 중) 처리가 밀리면, 또는 게이트웨이에 묶음을 보낼 타이머가 남지
+않으면 그 기록은 버려집니다. 요청 자체는 평소대로 처리되었지만, 그 기록에 담긴 이벤트(공격 탐지, 규칙 일치,
+로그인 실패)는 통계, 자동 차단, 알림에서 빠집니다.
+
+버려진 기록은 셉니다. 대시보드의 **시스템 상태** 아래에 최근 1시간 동안 유실된 수가 나오고,
+**접근 로그 유실** [알림](alerts.md)이 첫 건부터 울리며, `/metrics`가 `corvus_access_log_dropped_total`을
+내보냅니다. 게이트웨이 로그에는 작업 프로세스마다 최대 1분에 한 번 경고가 남습니다. 계속 발생하면 컨트롤
+플레인의 CPU 부하를 확인하세요.
+
 ## Prometheus
 
 관리 포트의 `/metrics`가 Prometheus 메트릭을 내보냅니다. *조회자* 권한으로 [API 토큰](users.md#api-tokens)을
@@ -124,11 +148,13 @@ IP 마스킹**을 켜면 트래픽 관제에서 내보낸 파일의 IP도 가려
 | `corvus_redis_up` | — | 캐시 DB(접속 대기열 상태) 연결 가능 여부 |
 | `corvus_requests_total` | `host`, `class` (`2xx`, `3xx`, `4xx`, `5xx`) | 게이트웨이가 처리한 요청 수 |
 | `corvus_blocked_total` | `host`, `kind` (`exploit`, `rule`, `body`, `rate_limit`) | 게이트웨이가 차단한 요청 수 |
+| `corvus_client_entries_evicted_total` | — | 한도에 도달해 자리를 비우려고 버린 클라이언트별 탐지·요청 집계 수([자동 차단](../security/bans.md#how-detections-are-counted) 참고) |
 | `corvus_request_duration_seconds` | `host`, `quantile` (`0.5`, `0.95`, `0.99`) | 최근 5분간 호스트별 요청 지연 시간 분위수 |
 | `corvus_security_rule_hits_24h` | `rule_id` | 최근 24시간 보안 규칙 일치 횟수 |
 | `corvus_access_queue_waiting` | `room` | 접속 대기열에서 대기 중인 방문자 수 |
 | `corvus_access_queue_active` | `room` | 접속 대기열에서 현재 입장(활성) 중인 방문자 수 |
 | `corvus_certificate_expiry_seconds` | `certificate`, `id` | 인증서 만료 시각(Unix 타임스탬프, 초) |
+| `corvus_access_log_dropped_total` | — | 컨트롤 플레인이 시작된 뒤 게이트웨이가 전달하지 못한 접근 로그 수([설명](#dropped-access-log-records)) |
 
 `corvus_certificate_expiry_seconds`는 남은 기간이 아니라 만료 시각을 Unix 타임스탬프로 내보내므로,
 경고 식에서는 `time()`을 빼야 합니다(예: 만료 14일 이내 경고):

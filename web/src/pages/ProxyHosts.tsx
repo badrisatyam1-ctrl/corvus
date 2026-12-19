@@ -6,7 +6,10 @@ import { api, type ProxyTarget, type AccessList, type ClientIPMode, type HostLog
 import { ConnCheck, UpstreamBadge, UpstreamCallout } from "../components/ConnCheck";
 import { BackendTlsFields, defaultBackendTls, legacyBackendTls } from "../components/BackendTlsFields";
 import { UnderAttackFields } from "../components/UnderAttackFields";
+import { ExploitExemptFields } from "../components/ExploitExemptFields";
 import { LocationsBadge, LocationsFields } from "../components/LocationsFields";
+import { RateLimitPathsFields } from "../components/RateLimitPathsFields";
+import { rateLabel } from "../lib/rateLimitSort";
 import { StaticPageFields, blankPage, hostSearchText, pageLabel, pageOf } from "../components/StaticPageFields";
 import { NoteLine, NotesSection } from "../components/NotesField";
 import { MoreDomains, SortTh, SslBadge, useCertificates, useHostList } from "../components/hosts";
@@ -51,8 +54,11 @@ type Form = Omit<ProxyHost, "id" | "created_at" | "updated_at">;
 const blank: Form = {
   domains: [], forward_scheme: "http", forward_host: "", forward_port: 80, websocket: true, certificate_id: null,
   ssl_forced: false, http2: true, waitroom_id: null, waitroom_path: "/", advanced_config: "", enabled: true,
-  client_ip: "direct", rate_limit_id: null, access_list_id: null, block_exploits: true,
+  client_ip: "direct", rate_limit_id: null, rate_limit_paths: [], access_list_id: null, block_exploits: true,
   body_inspection: "log", body_max_kb: 1024, security_headers: "off",
+  // a new host refuses bodies above the inspection limit in block mode (hosts from before
+  // the setting let them pass, which the API reports)
+  body_oversize: "block", body_oversize_pass: [], exploit_exempt: [],
   max_upload_mb: null, upstream_timeout_s: null, gzip: true, notes: "",
   under_attack: "off", under_attack_config: { ...UA_DEFAULTS }, locations: [], extra_targets: [],
   content: "forward", page: { ...blankPage }, login: { ...blankLogin }, backend_tls: { ...defaultBackendTls },
@@ -63,7 +69,7 @@ const MAX_TARGETS = 32;
 
 function toForm(h: ProxyHost): Form {
   const { id: _i, created_at: _c, updated_at: _u, ...rest } = h;
-  return { ...blank, ...rest, under_attack: rest.under_attack ?? "off", under_attack_config: uaConfig(rest.under_attack_config), locations: rest.locations ?? [], extra_targets: rest.extra_targets ?? [],
+  return { ...blank, ...rest, under_attack: rest.under_attack ?? "off", under_attack_config: uaConfig(rest.under_attack_config), locations: rest.locations ?? [], rate_limit_paths: rest.rate_limit_paths ?? [], extra_targets: rest.extra_targets ?? [],
     content: rest.content ?? "forward", page: pageOf(rest.page), login: loginOf(rest.login), backend_tls: { ...legacyBackendTls, ...rest.backend_tls },
     // a page host without a forward target: the form starts with the defaults for switching
     ...(rest.content === "page" && !rest.forward_host ? { forward_port: 80, forward_scheme: "http" } : {}) };
@@ -106,6 +112,8 @@ export default function ProxyHosts() {
   const showClientIp = has("client_ip");
   const showExploits = has("block_exploits");
   const showBody = has("body_inspection");
+  const showOversize = has("body_oversize");
+  const showExempt = has("exploit_exempt");
   const showHeaders = has("security_headers");
   const showUA = has("under_attack");
   const showLocations = has("locations");
@@ -113,6 +121,7 @@ export default function ProxyHosts() {
   const showContent = has("content");
   const showTuning = has("gzip");
   const showLimits = !limits.missing && has("rate_limit_id");
+  const showLimitPaths = showLimits && has("rate_limit_paths");
   const showLists = !lists.missing && has("access_list_id");
   const showLogin = has("login");
   const signinGroups = useResource<SigninGroup[]>(showLogin ? "/api/signin-groups" : null);
@@ -154,6 +163,8 @@ export default function ProxyHosts() {
     if (!showClientIp) { delete body.client_ip; }
     if (!showExploits) { delete body.block_exploits; }
     if (!showBody) { delete body.body_inspection; delete body.body_max_kb; }
+    if (!showOversize) { delete body.body_oversize; delete body.body_oversize_pass; }
+    if (!showExempt) { delete body.exploit_exempt; }
     if (!showHeaders) { delete body.security_headers; }
     if (!showTuning) { delete body.max_upload_mb; delete body.upstream_timeout_s; delete body.gzip; }
     if (!showUA) { delete body.under_attack; delete body.under_attack_config; }
@@ -167,6 +178,7 @@ export default function ProxyHosts() {
       body.page = editing.htmlMissing && !page.html ? { ...page, html: undefined } : page;
     }
     if (!showLimits) { delete body.rate_limit_id; }
+    if (!showLimitPaths) { delete body.rate_limit_paths; }
     if (!showLists) { delete body.basic_auth; }
     // login: pin is write-only ("" keeps the stored one), pin_set is read-only
     const hl = form.login;
@@ -373,7 +385,7 @@ export default function ProxyHosts() {
                 {useDns ? (
                   <DnsFields providers={providers} value={req.dnsc} onChange={(dnsc) => setReq({ dnsc })} fieldError={(f) => fieldErr(error, `certificate_request.${f}`)} />
                 ) : <p className="text-xs leading-5 text-fg-subtle">{t("httpChallengeHint")}</p>}
-                {fieldErr(error, "certificate_request") && <p role="alert" className="text-xs text-danger">{fieldErr(error, "certificate_request")}</p>}
+                {fieldErr(error, "certificate_request", "certificate_request.domains") && <p role="alert" className="text-xs text-danger">{fieldErr(error, "certificate_request", "certificate_request.domains")}</p>}
                 <p className="text-xs leading-5 text-fg-subtle">{t("autoRenewNote")}</p>
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <input type="checkbox" checked={req.agree} onChange={(e) => setReq({ agree: e.target.checked })} className="h-4 w-4 accent-[rgb(var(--brand-solid))]" />{t("agreeTos")}
@@ -415,11 +427,12 @@ export default function ProxyHosts() {
                   {(id) => (
                     <Select id={id} value={f.rate_limit_id ?? ""} onChange={(e) => set({ rate_limit_id: e.target.value ? Number(e.target.value) : null })}>
                       <option value="">{t("noneUnlimited")}</option>
-                      {limits.data?.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.requests_per_second} r/s</option>)}
+                      {limits.data?.map((r) => <option key={r.id} value={r.id}>{r.name} · {rateLabel(r)}</option>)}
                     </Select>
                   )}
                 </IdField>
               )}
+              {showLimitPaths && <RateLimitPathsFields value={f.rate_limit_paths ?? []} onChange={(v) => set({ rate_limit_paths: v })} limits={limits.data ?? []} error={error} />}
               {(showLists || showLogin) && editing && (
                 <div className="space-y-3">
                   <Field label={t("hlAccess")} error={fieldErr(error, "login")}>
@@ -455,6 +468,9 @@ export default function ProxyHosts() {
                 </div>
               )}
               {showExploits && <SwitchRow label={t("blockExploits")} description={t("blockExploitsDesc")} checked={!!f.block_exploits} onChange={(v) => set({ block_exploits: v })} />}
+              {showExploits && showExempt && f.block_exploits && (
+                <ExploitExemptFields value={f.exploit_exempt ?? []} onChange={(v) => set({ exploit_exempt: v })} error={error} />
+              )}
               {showBody && (
                 <Field label={t("bodyInspection")} hint={t("bodyInspectionDesc")} error={fieldErr(error, "body_inspection")}>
                   <Segmented label={t("bodyInspection")} value={f.body_inspection ?? "off"} onChange={(v) => set({ body_inspection: v as "off" | "log" | "block" })}
@@ -465,6 +481,21 @@ export default function ProxyHosts() {
                 <IdField label={t("bodyMaxKb")} hint={t("bodyMaxKbHint")} error={fieldErr(error, "body_max_kb")}>
                   {(id) => <NumberInput id={id} min={16} max={8192} value={f.body_max_kb ?? 1024} onChange={(v) => set({ body_max_kb: v })} />}
                 </IdField>
+              )}
+              {showBody && showOversize && f.body_inspection === "block" && (
+                <Field label={t("bodyOversize")} hint={t("bodyOversizeDesc")} error={fieldErr(error, "body_oversize")}>
+                  <Segmented label={t("bodyOversize")} value={f.body_oversize ?? "pass"} onChange={(v) => set({ body_oversize: v as "pass" | "block" })}
+                    options={[{ value: "block", label: t("bodyOversizeBlock") }, { value: "pass", label: t("bodyOversizePass") }]} />
+                </Field>
+              )}
+              {showBody && showOversize && f.body_inspection === "block" && (f.body_oversize ?? "pass") === "pass" && (
+                <Callout tone="warn" icon={AlertTriangle}>{t("bodyOversizePassWarn")}</Callout>
+              )}
+              {showBody && showOversize && f.body_inspection === "block" && f.body_oversize === "block" && (
+                <Field label={t("bodyOversizePaths")} hint={t("bodyOversizePathsHint")} error={fieldErr(error, "body_oversize_pass")}>
+                  <TagInput label={t("bodyOversizePaths")} value={f.body_oversize_pass ?? []} onChange={(v) => set({ body_oversize_pass: v })} placeholder="/upload, /api/files"
+                    invalid={!!fieldErr(error, "body_oversize_pass")} />
+                </Field>
               )}
             </FormSection>
           )}
@@ -553,9 +584,12 @@ function LoginFields({ value: l, onChange, error, groups, pinOpen, onPinOpen }: 
       ) : (
         <IdField label={t("hlPin")} required={!l.pin_set} hint={l.pin_set ? (pinOpen ? t("hlPinChangeHint") : undefined) : t("hlPinHint")} error={fieldErr(error, "login.pin")}>
           {(id) => l.pin_set && !pinOpen ? (
-            <div className="flex items-center gap-2">
-              <Badge tone="ok" dot>{t("hlPinSet")}</Badge>
-              <Button size="sm" onClick={onPinOpen}>{t("hlPinChange")}</Button>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Badge tone={l.pin_short ? "warn" : "ok"} dot>{t("hlPinSet")}</Badge>
+                <Button size="sm" onClick={onPinOpen}>{t("hlPinChange")}</Button>
+              </div>
+              {l.pin_short && <Callout tone="warn" icon={AlertTriangle}>{t("hlPinShort")}</Callout>}
             </div>
           ) : (
             <Input id={id} type="password" autoComplete="new-password" spellCheck={false} value={l.pin ?? ""} onChange={(e) => set({ pin: e.target.value })} invalid={!!fieldErr(error, "login.pin")} />

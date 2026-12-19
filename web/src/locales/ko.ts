@@ -25,8 +25,11 @@ import { koPages } from "./pages.i18n";
 import { koConsoleHost } from "./consolehost.i18n";
 import { koChallenge } from "./challenge.i18n";
 import { koUnderAttack } from "./underattack.i18n";
+import { koExceptions } from "./exceptions.i18n";
 import { koSignin } from "./signin.i18n";
 import { koBackendTls } from "./backendtls.i18n";
+import { koInspection } from "./inspection.i18n";
+import { koSigninSec } from "./signinsec.i18n";
 import { koSecurity } from "./security";
 import { koUsers } from "./users";
 import { koAlerts } from "./alerts";
@@ -87,6 +90,7 @@ export const ko = {
   noRooms: "접속 대기열이 없습니다", noRoomsDesc: "접속 대기열을 만들면 현황이 여기에 표시됩니다.",
   systemHealth: "시스템 상태", controlPlane: "컨트롤 서버",
   redisDown: "캐시 DB에 연결할 수 없습니다. 접속 대기열은 각 접속 대기열의 장애 정책(fail-open/closed)에 따라 동작합니다.",
+  logDropsNote: "최근 1시간 동안 접근 로그 {n}건이 corvus-control에 전달되지 못했습니다. 그 요청의 보안 이벤트(공격 탐지, 로그인 실패)는 자동 차단과 알림에 집계되지 않았습니다.",
   cacheDb: "캐시 DB",
   recentActivity: "최근 활동", noActivity: "활동 기록이 없습니다", expiringCerts: "만료 임박 인증서", noExpiring: "만료가 임박한 인증서가 없습니다",
   noExpiringDesc: "30일 이내 만료되는 인증서가 있으면 알려드립니다.", daysLeft: "{n}일 남음", expired: "만료됨", manageCerts: "인증서 관리",
@@ -108,7 +112,7 @@ export const ko = {
   secProtection: "보호", rateLimitPolicy: "Rate Limit 정책", noneUnlimited: "없음 (제한 없음)", accessList: "Basic 인증", nonePublic: "없음 (인증 안 함)",
   blockExploits: "알려진 공격 경로 차단", blockExploitsDesc: "SQL 인젝션·경로 순회·스캐너 패턴 등 알려진 공격성 요청을 차단합니다.",
   basicAuthProtect: "비밀번호 보호", basicAuthProtectDesc: "사이트에 접속할 때 아이디·비밀번호를 묻습니다(HTTP Basic 인증). 자체 로그인이 없는 내부 도구나 스테이징 사이트에 적합합니다. 특정 IP만 비밀번호 없이 들어오게 하려면 보안 규칙의 허용 동작에서 \"Basic 인증도 건너뛰기\"를 쓰세요.", basicAuthBadge: "비밀번호 보호",
-  bodyInspection: "요청 본문 검사", bodyInspectionDesc: "JSON·폼·multipart 요청 본문에서 알려진 공격 페이로드(React2Shell, PHP 객체 주입, 프로토타입 오염 등)를 검사합니다. 업로드 파일 내용은 검사하지 않으며, 허용 규칙에 해당하는 요청은 건너뜁니다.", bodyOff: "끄기", bodyLog: "기록만", bodyBlock: "차단", bodyMaxKb: "검사 크기 한도(KiB)", bodyMaxKbHint: "이보다 큰 본문은 통과시키고 \"미검사\"로 기록합니다.", bodyEventPrefix: "본문 검사",
+  bodyInspection: "요청 본문 검사", bodyInspectionDesc: "요청 헤더·쿠키와 JSON·폼·multipart·XML 요청 본문에서 알려진 공격 페이로드(Log4Shell, React2Shell, PHP 객체 주입, 프로토타입 오염 등)를 검사합니다. 업로드 파일은 앞부분만 일부 시그니처로 검사하며, 허용 규칙에 해당하는 요청은 건너뜁니다.", bodyOff: "끄기", bodyLog: "기록만", bodyBlock: "차단", bodyMaxKb: "검사 크기 한도(KiB)", bodyMaxKbHint: "이보다 큰 본문은 검사하지 않습니다. 차단 모드에서는 아래 설정에 따라 거부하거나 통과시키고, 기록만 모드에서는 통과시키고 \"미검사\"로 기록합니다.", bodyEventPrefix: "본문 검사",
   secWaitroom: "접속 대기열", waitroom: "접속 대기열", noneNoWaiting: "사용 안 함", waitroomPath: "접속 대기열 적용 경로",
   waitroomPathHint: "이 경로 아래 모든 요청(페이지·이미지·API)이 입장권을 요구합니다.",
   secAdvanced: "고급", advanced: "고급 nginx 설정", advancedHint: "server 블록 안에 그대로 삽입됩니다. `location / {}`를 정의하면 기본 location을 대체합니다. 호스트의 Rate Limit, 비밀번호 보호, 접속 대기열은 여기서 정의한 location에도 적용됩니다.",
@@ -141,6 +145,20 @@ export const ko = {
   noRateLimits: "Rate Limit 정책이 없습니다", searchRateLimits: "정책 이름 검색", noRateLimitsDesc: "정책을 만든 뒤 프록시 호스트에 연결하세요. 처음에는 관찰 모드로 영향을 확인할 수 있습니다.",
   rpsLimit: "초당 요청 수", burst: "버스트", maxConn: "동시 연결", mode: "모드", dryRunBadge: "관찰 모드", enforcing: "차단 · {code}", exemptN: "예외 대역 {n}건",
   deleteRateLimitTitle: "정책 삭제",
+  rlRate: "허용 요청 수", rlRateHint: "IP당 평균 허용 속도. 로그인처럼 느린 한도는 분당으로 정하세요.", rlUnit: "단위", rlPerSecond: "초당", rlPerMinute: "분당",
+  rlBurstMode: "버스트 처리", rlBurstNoDelay: "바로 처리", rlBurstDelay: "속도에 맞춰 늦춤",
+  rlBurstNoDelayHint: "버스트 안의 요청을 기다리지 않고 바로 처리하고, 버스트를 넘으면 거부합니다.",
+  rlBurstDelayHint: "버스트 안의 요청을 허용 속도에 맞춰 늦춰서 처리합니다. 버스트를 넘으면 거부합니다.",
+  rlDelay: "바로 처리할 요청 수", rlDelayHint: "버스트 중 이 수만큼은 늦추지 않고 처리합니다(0이면 모두 늦춤).",
+  rlPaths: "경로별 Rate Limit", rlPathsDesc: "이 경로로 시작하는 요청에 정책을 하나 더 적용합니다(대소문자 구분 없음). 위의 호스트 정책도 함께 적용됩니다. 한 호스트에 쓰는 정책들은 상태 코드와 관찰 모드가 같아야 합니다.",
+  rlPath: "경로", rlChoosePolicy: "정책 선택", rlAddPath: "경로 추가", rlRemovePath: "{path} 경로 Rate Limit 삭제",
+  uaCookieDomain: "다른 호스트와 통과 공유(선택)", uaCookieDomainHint: "이 호스트의 모든 도메인 이름의 상위 도메인입니다(예: example.com). 여기서 통과한 방문자는 같은 설정을 쓰는 다른 호스트에서 다시 챌린지를 받지 않습니다. 비워 두면 이 호스트에서만 통과가 유지됩니다.",
+  actSkip: "검사 건너뛰기", skipNone: "안 함", skipChallenge: "챌린지", skipChallengeDesc: "조건에 맞는 요청에는 공격 대응 모드 챌린지와 챌린지 규칙을 적용하지 않습니다. 챌린지를 풀 수 없는 API 경로나 웹훅에 사용하세요.",
+  skipExploits: "공격 패턴 차단", skipExploitsDesc: "패턴에 걸린 요청을 차단하지 않고 탐지로도 기록하지 않습니다.", skipAllPatterns: "모든 패턴", skipSomeCategories: "일부 분류",
+  skipBody: "본문 검사", skipBodyDesc: "요청 본문을 검사하지 않거나, 선택한 시그니처로는 검사하지 않습니다.", skipAllBody: "전체", skipSomeSignatures: "일부 시그니처",
+  skipSignatures: "시그니처 ID", skipSignaturesHint: "쉼표로 구분합니다(예: react2shell). ID는 본문 탐지 보안 이벤트에서 볼 수 있습니다.",
+  skipNote: "조건에 맞는 요청은 여기서 고른 검사만 건너뛰고 다음 규칙으로 넘어갑니다. 차단 목록, 차단 규칙, Rate Limit, 로그인 페이지와 고르지 않은 검사는 그대로 적용됩니다.",
+  skipRequired: "건너뛸 검사를 하나 이상 고르세요.", skipBadSignature: "시그니처 ID는 영문 소문자, 숫자, 하이픈으로 이루어집니다.",
   secThreshold: "임계값", secThresholdDesc: "IP 하나가 넘을 수 없는 한도입니다.", rpsHint: "IP당 평균 허용 속도", burstHint: "순간적으로 허용하는 추가 요청 수",
   maxConnPerIp: "IP당 동시 연결", maxConnHint: "0이면 사용하지 않습니다.", statusCode: "차단 시 상태 코드", statusCodeHint: "보통 429",
   secMode: "동작", dryRun: "관찰 모드 (차단하지 않고 기록만)", dryRunDesc: "실제로 막지 않고, 막혔을 요청만 트래픽 관제에 기록합니다.",
@@ -249,8 +267,11 @@ export const ko = {
   ...koConsoleHost,
   ...koChallenge,
   ...koUnderAttack,
+  ...koExceptions,
   ...koSignin,
   ...koBackendTls,
+  ...koInspection,
+  ...koSigninSec,
   ...koConsole,
   ...koA11y,
 } as const;

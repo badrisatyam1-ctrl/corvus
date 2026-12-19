@@ -25,8 +25,11 @@ import { pagesStrings } from "./en/pages";
 import { consoleHostStrings } from "./en/consolehost";
 import { challengeStrings } from "./en/challenge";
 import { underAttackStrings } from "./en/underattack";
+import { exceptionsStrings } from "./en/exceptions";
 import { signinStrings } from "./en/signin";
 import { backendTlsStrings } from "./en/backendtls";
+import { inspectionStrings } from "./en/inspection";
+import { signinSecStrings } from "./en/signinsec";
 import { enSecurity } from "./security.en";
 import { enUsers } from "./users.en";
 import type { ko } from "./ko";
@@ -89,6 +92,7 @@ export const en: Record<keyof typeof ko, string> = {
   noRooms: "No access queues", noRoomsDesc: "Create an access queue to see its live status here.",
   systemHealth: "System health", controlPlane: "Control server",
   redisDown: "Cannot reach the cache DB. Access queues follow their own failure policy (fail-open / fail-closed).",
+  logDropsNote: "{n} access log records could not be delivered to corvus-control in the last hour. Security events in them (attack detections, sign-in failures) were not counted for automatic bans and alerts.",
   cacheDb: "Cache DB",
   recentActivity: "Recent activity", noActivity: "No activity yet", expiringCerts: "Expiring certificates", noExpiring: "No certificates expiring soon",
   noExpiringDesc: "We will flag certificates that expire within 30 days.", daysLeft: "{n} days left", expired: "Expired", manageCerts: "Manage certificates",
@@ -110,7 +114,7 @@ export const en: Record<keyof typeof ko, string> = {
   secProtection: "Protection", rateLimitPolicy: "Rate limit policy", noneUnlimited: "None (unlimited)", accessList: "Basic auth", nonePublic: "None (no auth)",
   blockExploits: "Block known exploit paths", blockExploitsDesc: "Block common attack patterns such as SQL injection, path traversal and scanner probes.",
   basicAuthProtect: "Password protection", basicAuthProtectDesc: "Asks for a username and password before the site opens (HTTP Basic auth). Useful for internal tools without their own login and for staging sites. To let certain IPs in without a password, use an allow security rule with \"Also skip Basic auth\".", basicAuthBadge: "Password",
-  bodyInspection: "Request body inspection", bodyInspectionDesc: "Inspects JSON, form and multipart request bodies for known exploit payloads (React2Shell, PHP object injection, prototype pollution …). Uploaded file contents are not inspected; requests matched by an allow rule are skipped.", bodyOff: "Off", bodyLog: "Log only", bodyBlock: "Block", bodyMaxKb: "Inspection size limit (KiB)", bodyMaxKbHint: "Larger bodies are passed through and logged as not inspected.", bodyEventPrefix: "Body inspection",
+  bodyInspection: "Request body inspection", bodyInspectionDesc: "Inspects request headers, cookies and JSON, form, multipart and XML request bodies for known exploit payloads (Log4Shell, React2Shell, PHP object injection, prototype pollution …). Only the start of uploaded files is checked, by a few signatures; requests matched by an allow rule are skipped.", bodyOff: "Off", bodyLog: "Log only", bodyBlock: "Block", bodyMaxKb: "Inspection size limit (KiB)", bodyMaxKbHint: "Larger bodies are not inspected. In block mode they are refused or let through as set below; in log-only mode they pass and are logged as not inspected.", bodyEventPrefix: "Body inspection",
   secWaitroom: "Access queue", waitroom: "Access queue", noneNoWaiting: "Disabled", waitroomPath: "Protected path",
   waitroomPathHint: "Every request under this path (pages, assets, API) requires an admission ticket.",
   secAdvanced: "Advanced", advanced: "Advanced nginx config", advancedHint: "Inserted verbatim inside the server block. Defining `location / {}` replaces the default location. The host's rate limit, password protection and access queue also apply to the locations defined here.",
@@ -143,6 +147,20 @@ export const en: Record<keyof typeof ko, string> = {
   noRateLimits: "No rate limit policies", searchRateLimits: "Search policy name", noRateLimitsDesc: "Create a policy and attach it to a proxy host. Start in observe mode to see the impact first.",
   rpsLimit: "Requests / s", burst: "Burst", maxConn: "Connections", mode: "Mode", dryRunBadge: "Observe", enforcing: "Enforce · {code}", exemptN: "{n} exempt ranges",
   deleteRateLimitTitle: "Delete policy",
+  rlRate: "Allowed requests", rlRateHint: "Average allowed rate per IP. Use per minute for slow limits such as sign-in.", rlUnit: "Per", rlPerSecond: "Second", rlPerMinute: "Minute",
+  rlBurstMode: "Burst handling", rlBurstNoDelay: "Serve at once", rlBurstDelay: "Slow down to the rate",
+  rlBurstNoDelayHint: "Requests within the burst are served at once; beyond the burst they are refused.",
+  rlBurstDelayHint: "Requests within the burst are slowed down to the allowed rate; beyond the burst they are refused.",
+  rlDelay: "Served without delay", rlDelayHint: "This many requests of the burst are served at once (0 = slow all of them down).",
+  rlPaths: "Rate limits by path", rlPathsDesc: "Apply one more policy to requests whose path starts with this prefix (any case). The host's policy above applies as well. Policies used on one host must have the same status code and observe mode.",
+  rlPath: "Path", rlChoosePolicy: "Choose a policy", rlAddPath: "Add path", rlRemovePath: "Remove the rate limit for {path}",
+  uaCookieDomain: "Share the pass with sibling hosts (optional)", uaCookieDomainHint: "A parent domain of all this host's names, e.g. example.com. Visitors who pass here are not challenged again on other hosts with the same setting. Leave empty to keep the pass for this host only.",
+  actSkip: "Skip checks", skipNone: "None", skipChallenge: "Challenge", skipChallengeDesc: "No under-attack challenge and no Challenge rules for matching requests. Use it for API paths and webhooks that cannot solve a challenge.",
+  skipExploits: "Attack-pattern blocking", skipExploitsDesc: "Requests that match a pattern are neither blocked nor recorded as detections.", skipAllPatterns: "All patterns", skipSomeCategories: "Some categories",
+  skipBody: "Body inspection", skipBodyDesc: "The request body is not inspected, or not against the chosen signatures.", skipAllBody: "All of it", skipSomeSignatures: "Some signatures",
+  skipSignatures: "Signature ids", skipSignaturesHint: "Separate with commas, e.g. react2shell. Ids are shown in the security events of body detections.",
+  skipNote: "Matching requests leave out only the checks chosen here and go on to the next rule. Bans, block rules, rate limits, the login page and everything not chosen still apply.",
+  skipRequired: "Choose at least one check to skip.", skipBadSignature: "Signature ids are lower-case letters, digits and hyphens.",
   secThreshold: "Thresholds", secThresholdDesc: "Limits a single IP cannot exceed.", rpsHint: "Average allowed rate per IP", burstHint: "Extra requests allowed in a short spike",
   maxConnPerIp: "Concurrent connections per IP", maxConnHint: "0 disables the limit.", statusCode: "Status when limited", statusCodeHint: "Sent to clients that exceed the limit. 429 is the usual choice.",
   secMode: "Behavior", dryRun: "Observe mode (log only, don't block)", dryRunDesc: "Nothing is blocked; would-be blocks are recorded in traffic monitoring.",
@@ -251,8 +269,11 @@ export const en: Record<keyof typeof ko, string> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
   ...backendTlsStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...consoleStrings,
   ...a11yStrings,
 };

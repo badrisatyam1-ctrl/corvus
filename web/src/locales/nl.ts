@@ -25,7 +25,10 @@ import { pagesStrings } from "./nl/pages";
 import { consoleHostStrings } from "./nl/consolehost";
 import { challengeStrings } from "./nl/challenge";
 import { underAttackStrings } from "./nl/underattack";
+import { exceptionsStrings } from "./nl/exceptions";
 import { signinStrings } from "./nl/signin";
+import { inspectionStrings } from "./nl/inspection";
+import { signinSecStrings } from "./nl/signinsec";
 import { backendTlsStrings } from "./nl/backendtls";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
@@ -83,6 +86,7 @@ export const nl: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "Geen wachtrijen", noRoomsDesc: "Maak een wachtrij aan om hier de live status te zien.",
   systemHealth: "Systeemstatus", controlPlane: "Beheerserver",
   redisDown: "De cachedatabase is niet bereikbaar. Wachtrijen volgen hun eigen storingsbeleid (fail-open / fail-closed).",
+  logDropsNote: "{n} toegangslogregels konden het afgelopen uur niet aan corvus-control worden doorgegeven. Beveiligingsgebeurtenissen daarin (gedetecteerde aanvallen, mislukte aanmeldingen) telden niet mee voor automatische blokkades en meldingen.",
   cacheDb: "Cachedatabase",
   recentActivity: "Recente activiteit", noActivity: "Nog geen activiteit", expiringCerts: "Verlopende certificaten", noExpiring: "Er verlopen binnenkort geen certificaten",
   noExpiringDesc: "Certificaten die binnen 30 dagen verlopen, worden hier gemarkeerd.", daysLeft: "Nog {n} dagen", expired: "Verlopen", manageCerts: "Certificaten beheren",
@@ -251,12 +255,13 @@ export const nl: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "Certificaataanvraag mislukt", ruled_acme_failed: "Meldt wanneer de ACME-aanvraag of -vernieuwing mislukt.",
   rule_deploy_failed: "Uitrollen mislukt", ruled_deploy_failed: "Meldt wanneer de gateway de gegenereerde configuratie weigert.",
   rule_login_failed: "Mislukte beheerdersaanmeldingen", ruled_login_failed: "Meldt wanneer het aantal mislukte aanmeldingen binnen het tijdvenster de drempelwaarde overschrijdt.",
+  rule_log_dropped: "Verloren toegangslogs", ruled_log_dropped: "Meldt wanneer de gateway toegangslogregels niet aan corvus-control kan doorgeven. Beveiligingsgebeurtenissen daarin tellen niet mee voor automatische blokkades en andere meldingen.",
   thrl_error_rate: "5xx-percentage ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "t.o.v. gemiddelde", thrl_rate_limited: "Geblokkeerd ≥", thrl_exploit: "Gedetecteerd ≥",
   thrl_waitroom_queue: "Wachtend ≥", thrl_cert_expiry: "Resterende dagen ≤", thrl_login_failed: "Mislukte pogingen ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "Toename van 5xx-foutpercentage · {s}", alt_latency_p95: "Verhoogde latentie · {s}", alt_traffic_spike: "Verkeerspiek", alt_rate_limited: "Toename van snelheidslimieten · {s}", alt_exploit: "Meer exploitpogingen · {s}",
   alt_security_events: "Toename van beveiligingsgebeurtenissen · {s}", alt_attack_source: "Herhaalde aanvallen vanaf {s}", alt_scan_suspect: "Vermoedelijke scanner · {s}", alt_waitroom_queue: "Wachtende bezoekers in wachtrij · {s}", alt_redis_down: "Cachedatabase niet verbonden",
-  alt_cert_expiry: "Certificaat verloopt · {s}", alt_acme_failed: "Aanvraag/vernieuwing van certificaat mislukt · {s}", alt_deploy_failed: "Configuratie geweigerd · versie #{s}", alt_login_failed: "Herhaaldelijk mislukte beheerdersaanmeldingen",
+  alt_cert_expiry: "Certificaat verloopt · {s}", alt_acme_failed: "Aanvraag/vernieuwing van certificaat mislukt · {s}", alt_deploy_failed: "Configuratie geweigerd · versie #{s}", alt_login_failed: "Herhaaldelijk mislukte beheerdersaanmeldingen", alt_log_dropped: "Toegangslogregels verloren",
   // users
   navUsers: "Gebruikers", usersDesc: "Beheer wie met welke rechten toegang heeft tot de console.",
   roleAdmin: "Beheerder", roleOperator: "Operator", roleViewer: "Kijker",
@@ -298,13 +303,13 @@ export const nl: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "Proxyhosts waarvoor deze regel wordt beoordeeld.", selectedHosts: "Geselecteerde hosts", manageIpLists: "IP-lijsten beheren →",
   condGroupN: "Voorwaardengroep {n}", addAndCond: "Voorwaarde toevoegen (en)", addOrGroup: "Of-groep toevoegen", exprLimits: "Maximaal {g} groepen × {c} voorwaarden per groep",
   connector: "Koppeling van voorwaarden", connAnd: "En", connOr: "Of",
-  condFieldN: "Veld van voorwaarde {n}", condOpN: "Operator van voorwaarde {n}", condValueN: "Waarde van voorwaarde {n}", headerNameN: "Headernaam van voorwaarde {n}", removeCondN: "Voorwaarde {n} verwijderen",
+  condFieldN: "Veld van voorwaarde {n}", condOpN: "Operator van voorwaarde {n}", condValueN: "Waarde van voorwaarde {n}", argNameN: "Argumentnaam van voorwaarde {n}", headerNameN: "Headernaam van voorwaarde {n}", removeCondN: "Voorwaarde {n} verwijderen",
   noIpListsYet: "Geen IP-lijsten", searchCountry: "Zoek op landnaam of -code", tagLineHint: "Voer een waarde in en druk op Enter",
   caseInsensitive: "Hoofdletters negeren", geoipMissingCond: "De landendatabase is niet beschikbaar, daarom komt deze voorwaarde op dit moment nooit overeen.",
   fieldRequired: "Verplicht", fixHighlighted: "Corrigeer de gemarkeerde velden en sla opnieuw op.",
   errNoConditions: "Voeg minstens één voorwaarde toe", errTooManyGroups: "Maximaal {n} groepen", errTooManyConds: "Maximaal {n} voorwaarden per groep",
   errValueRequired: "Voer een waarde in", errOneValue: "Deze operator accepteert maar één waarde", errTooManyValues: "Maximaal {n} waarden",
-  errValueTooLong: "Elke waarde mag maximaal {n} tekens lang zijn", errBadIp: "Sommige waarden zijn geen geldige IP's of CIDR's", errHeaderName: "Voer een geldige headernaam in",
+  errValueTooLong: "Elke waarde mag maximaal {n} tekens lang zijn", errBadIp: "Sommige waarden zijn geen geldige IP's of CIDR's", errArgName: "Voer een geldige argumentnaam in (letters, cijfers, _ . - [ ])", errHeaderName: "Voer een geldige headernaam in",
   errRegexTooLong: "De reguliere expressie mag maximaal {n} tekens lang zijn", errBadRegex: "Ongeldige reguliere expressie", errHostsRequired: "Selecteer minstens één host",
   rule: "Regel", country: "Land", searchRuleEvents: "Zoek op IP, pad of host", noRuleEvents: "Geen regelgebeurtenissen",
   noRuleEventsDesc: "Verzoeken die met een regel overeenkomen, verschijnen hier (nieuwste eerst).",
@@ -349,7 +354,10 @@ export const nl: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...backendTlsStrings,
   ...consoleStrings,
   ...a11yStrings,
@@ -357,8 +365,8 @@ export const nl: Partial<Record<keyof typeof ko, string>> = {
 
 export const nlRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "IP-adres", "ip.country": "Land", "http.host": "Host", "http.path": "Pad", "http.query": "Querystring",
-    "http.method": "Methode", "http.user_agent": "User-agent", "http.user_agent_list": "User-agentlijst", "http.referer": "Referer", "http.header": "Request-header", "http.body": "Request-body", "http.scheme": "Schema",
+    "ip.src": "IP-adres", "ip.country": "Land", "http.host": "Host", "http.path": "Pad", "http.path_normalized": "Pad (genormaliseerd)", "http.query": "Querystring", "http.query_decoded": "Querystring (gedecodeerd)", "http.query_arg": "Query-argument", "http.body_arg": "Body-argument",
+    "http.method": "Methode", "http.user_agent": "User-agent", "http.user_agent_list": "User-agentlijst", "http.referer": "Referer", "http.header": "Request-header", "http.body": "Request-body", "http.scheme": "Schema", "http.body_state": "Inspectiestatus van de request-body",
   },
   op: {
     in: "is een van", not_in: "is geen van", eq: "is gelijk aan", ne: "is niet gelijk aan", contains: "bevat", not_contains: "bevat niet",
@@ -374,7 +382,7 @@ export const nlAuditLabels: AuditLabels = {
   area: {
     proxy_host: "Proxyhost", stream: "Stream", redirection_host: "Doorverwijzingshost", waitroom: "Wachtrij", certificate: "Certificaat", dns_credential: "DNS-inloggegevens", deploy: "Uitrol", auth: "Authenticatie", setup: "Installatie",
     rate_limit: "Snelheidslimiet", access_list: "Basic-authenticatie", security_rule: "Beveiligingsregel", ip_list: "IP-lijst", geoip: "Landendatabase", settings: "Instellingen", network: "Netwerk", import: "Import", mfa: "MFA", user: "Account", ban: "IP-blokkade", autoban: "Automatische blokkade", sso: "SSO", token: "API-token", alert_channel: "Meldingskanaal", alert_rules: "Meldingsregels", backup: "Back-up", managed_rules: "Beheerde regels", page: "Pagina", retention: "Bewaartermijn", unknown_hosts: "Onbekende hosts",
-    traffic: "Verkeer", under_attack: "Aanvalsmodus", signin_user: "Aanmeldgebruiker", signin_group: "Aanmeldgroep",
+    traffic: "Verkeer", under_attack: "Aanvalsmodus", signin_user: "Aanmeldgebruiker", signin_group: "Aanmeldgroep", exception: "Beveiligingsuitzondering",
   },
   verb: {
     create: "aangemaakt", update: "gewijzigd", delete: "verwijderd", upload: "geüpload", apply: "toegepast", rollback: "teruggedraaid", login: "aangemeld", logout: "afgemeld",

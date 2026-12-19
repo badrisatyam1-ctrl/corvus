@@ -95,7 +95,7 @@ test("security rules: builder, template, keyboard reorder, events", async ({ pag
   await snap(page, "rule-method");
   await g2.getByRole("button", { name: "DELETE" }).click();
   await d.getByRole("button", { name: /Add condition/ }).last().click();
-  for (const f of ["Country", "Host", "Query string", "User-Agent", "User-Agent list", "Referer", "Request header", "Scheme", "Request body"]) {
+  for (const f of ["Country", "Host", "Path (normalized)", "Query string (raw)", "Query string (decoded)", "Query argument", "Body argument", "User-Agent", "User-Agent list", "Referer", "Request header", "Scheme", "Request body", "Request body inspection state"]) {
     await g2.getByRole("combobox", { name: /Condition \d+ field/ }).last().selectOption({ label: f });
   }
   await snap(page, "rule-all-fields");
@@ -278,6 +278,112 @@ test("country picker: the list keeps the highlighted option in view", async ({ p
   await expectHighlighted(0);
 });
 
+test("security exceptions: two-step editor, confirmation, list", async ({ page, a11y }) => {
+  await gotoPage(page, "/security-exceptions", "Security exceptions");
+  await a11y("exceptions-empty");
+  let d = await openDialog(page, "Add exception");
+  await a11y("exception-dialog");
+  // nothing filled in: the form says what is missing
+  await d.getByRole("button", { name: "Save & deploy" }).click();
+  await expect(d.getByText("Give a reason.")).toBeVisible();
+  await expect(d.getByText("Choose at least one check to skip.").first()).toBeVisible();
+  await d.getByRole("textbox", { name: "Name", exact: true }).fill("Search box");
+  await d.getByRole("radio", { name: "Every host" }).click();
+  await d.getByRole("textbox", { name: "Path", exact: true }).fill("/search");
+  await d.getByRole("checkbox", { name: /SQL injection\s*exploits:sqli/ }).check();
+  await d.getByRole("checkbox", { name: /Access queue/ }).check();
+  // results of bodies that could not be inspected are shown, never selectable
+  await expect(d.getByRole("checkbox", { name: /body:regex-error/ })).toBeDisabled();
+  await d.getByRole("textbox", { name: "Reason", exact: true }).fill("Search queries look like SQL");
+  await d.getByRole("button", { name: "Save & deploy" }).click();
+  // scope all and the access queue: confirmed first
+  const c = dialog(page);
+  await expect(c).toHaveAccessibleName(/turns off broad protection/);
+  await expect(c.getByText("All hosts")).toBeVisible();
+  await expect(c.getByText("Capacity hole")).toBeVisible();
+  await a11y("exception-confirm", { themes: ["light"] });
+  await c.getByRole("button", { name: "Confirm and save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "Search box")).toContainText("when path is under /search");
+  await a11y("exceptions-list");
+
+  // edit: the form comes back as saved
+  await rowAction(page, "Search box", "Edit");
+  d = dialog(page);
+  await expect(d.getByRole("textbox", { name: "Path", exact: true })).toHaveValue("/search");
+  await d.getByRole("radio", { name: "Selected hosts" }).click();
+  await d.getByRole("checkbox", { name: /Access queue/ }).uncheck();
+  await d.getByRole("button", { name: "Save & deploy" }).click();
+  await expect(d.getByText("Required").or(d.getByRole("alert")).first()).toBeVisible();
+  await d.getByRole("radio", { name: "Every host" }).click();
+  await d.getByRole("button", { name: "Save & deploy" }).click();
+  await dialog(page).getByRole("button", { name: "Confirm and save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // every kind of condition, with dates: a header condition is confirmed as client-controlled
+  d = await openDialog(page, "Add exception");
+  await d.getByRole("textbox", { name: "Name", exact: true }).fill("Webhook");
+  await d.getByRole("radio", { name: "Every host" }).click();
+  await d.getByRole("combobox", { name: "Path" }).selectOption("eq");
+  await d.getByRole("textbox", { name: "Path", exact: true }).fill("/hook");
+  await d.getByRole("group", { name: "Methods" }).getByRole("button", { name: "POST" }).click();
+  await d.getByRole("radio", { name: "Not in" }).click();
+  await d.getByRole("textbox", { name: "Client IP" }).fill("192.0.2.0/24");
+  await d.getByRole("textbox", { name: "Countries" }).fill("kr");
+  await d.getByRole("textbox", { name: "Host names" }).fill("a.example b.example");
+  await d.getByText("Advanced conditions").click();
+  await d.getByRole("textbox", { name: "Path regular expression" }).fill("x".repeat(600));
+  await d.getByRole("textbox", { name: "Request header" }).fill("X-Token");
+  await d.getByRole("combobox", { name: "Header condition" }).selectOption("eq");
+  await d.getByRole("textbox", { name: "Header value" }).fill("secret");
+  await d.getByRole("checkbox", { name: /autoban/ }).check();
+  await d.getByRole("textbox", { name: "Reason", exact: true }).fill("Partner webhook");
+  await d.getByLabel("Expires").fill("2099-01-01T10:00");
+  await d.getByLabel("Review on").fill("2000-01-01T10:00");
+  await d.getByRole("button", { name: "Save & deploy" }).click();
+  // the regular expression is over its limit: shown before anything is sent
+  await expect(d.getByText("At most 512 bytes.")).toBeVisible();
+  await d.getByRole("textbox", { name: "Path regular expression" }).fill("^/hook/[0-9]+$");
+  await d.getByRole("button", { name: "Save & deploy" }).click();
+  const c2 = dialog(page);
+  await expect(c2.getByText("Client-controlled")).toBeVisible();
+  await c2.getByRole("button", { name: "Confirm and save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // header names are stored in lower case
+  const hook = row(page, "Webhook");
+  await expect(hook).toContainText("IP not in 192.0.2.0/24");
+  await expect(hook).toContainText("header x-token is secret");
+  await expect(hook).toContainText("Review due");
+  await page.getByRole("switch", { name: "Webhook Enabled" }).click();
+  await expect(page.getByRole("switch", { name: "Webhook Enabled" })).not.toBeChecked();
+  // switching it back on asks for its confirmations again
+  await page.getByRole("switch", { name: "Webhook Enabled" }).click();
+  const c3 = dialog(page);
+  await expect(c3.getByText("Client-controlled")).toBeVisible();
+  await c3.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Webhook Enabled" })).not.toBeChecked();
+  await page.getByRole("switch", { name: "Webhook Enabled" }).click();
+  await dialog(page).getByRole("button", { name: "Confirm and save" }).click();
+  await expect(page.getByRole("switch", { name: "Webhook Enabled" })).toBeChecked();
+  await page.getByRole("switch", { name: "Webhook Enabled" }).click();
+  await expect(page.getByRole("switch", { name: "Webhook Enabled" })).not.toBeChecked();
+  await rowAction(page, "Webhook", "Edit");
+  d = dialog(page);
+  await expect(d.getByRole("textbox", { name: "Request header" })).toHaveValue("x-token");
+  await expect(d.getByRole("textbox", { name: "Countries" })).toHaveValue("KR");
+  await d.getByRole("button", { name: "Cancel" }).click();
+  await rowAction(page, "Webhook", "Delete");
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "Webhook")).toHaveCount(0);
+
+  // the other exemptions link to their pages
+  await expect(page.getByRole("link", { name: "Skip rules" })).toHaveAttribute("href", "/security-rules");
+  await rowAction(page, "Search box", "Delete");
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "Search box")).toHaveCount(0);
+});
+
 test("managed rules and country database cards", async ({ page }) => {
   await gotoPage(page, "/security-rules");
   const url = page.getByRole("textbox", { name: "Update URL" });
@@ -319,7 +425,13 @@ test("sign-in users and groups", async ({ page, a11y }) => {
   await d.getByText("staff", { exact: true }).click().catch(() => undefined);
   await d.getByLabel("Note").fill("Front desk");
   await d.getByRole("switch", { name: "Require two-step verification" }).click();
-  await saveDialog(page);
+  await d.getByRole("button", { name: /^(Save & deploy|Save)$/ }).last().click();
+  // a new two-step user gets an enrolment code, shown once
+  const ec = page.getByRole("dialog", { name: "Two-step enrolment code" });
+  await expect(ec.getByRole("textbox", { name: "Two-step enrolment code" })).not.toHaveValue("");
+  await a11y("signin-enroll-code", { themes: ["light"] });
+  await ec.getByRole("button", { name: "I've saved it" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(row(page, "alice")).toBeVisible();
   await a11y("signin-users-list");
   await snap(page, "signin-users-list");

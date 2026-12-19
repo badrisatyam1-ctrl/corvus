@@ -161,7 +161,14 @@ func TestCovParse(t *testing.T) {
 	wantField("unreadable key", parseErr(cp, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("x")})), "private_key",
 		"the private key could not be read")
 	// problems with the certificate box stay on the certificate
-	wantField("no certificate", parseErr(nil, kp), "certificate", "do not form a valid pair")
+	wantField("no certificate", parseErr(nil, kp), "certificate",
+		"no certificate found; paste the certificate, including its -----BEGIN CERTIFICATE----- and -----END CERTIFICATE----- lines")
+	wantField("private key as certificate", parseErr(kp, kp), "certificate",
+		"this is a private key, not a certificate; paste it into the private key box and the certificate here")
+	wantField("PKCS#7 bundle", parseErr(pem.EncodeToMemory(&pem.Block{Type: "PKCS7", Bytes: []byte("x")}), kp), "certificate",
+		"this is a PKCS#7 bundle (.p7b); convert it to PEM first, for example with openssl pkcs7 -print_certs -in cert.p7b -out cert.pem")
+	wantField("other PEM block", parseErr(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: []byte("x")}), kp), "certificate",
+		"do not form a valid pair")
 	wantField("unreadable certificate", parseErr(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("x")}), kp), "certificate",
 		"do not form a valid pair")
 	cpOld, kpOld := makePair(t, &x509.Certificate{DNSNames: []string{"old.example"}, NotBefore: now.Add(-48 * time.Hour), NotAfter: now.Add(-24 * time.Hour)})
@@ -170,7 +177,8 @@ func TestCovParse(t *testing.T) {
 	}
 	wantField("large cert", parseErr(bytes.Repeat([]byte("a"), 256<<10+1), kp), "certificate", "too large")
 	wantField("large key", parseErr(cp, bytes.Repeat([]byte("a"), 64<<10+1)), "private_key", "too large")
-	wantField("junk", parseErr([]byte("junk"), []byte("junk")), "certificate", "do not form a valid pair")
+	wantField("junk", parseErr([]byte("junk"), []byte("junk")), "certificate",
+		"no certificate found; paste the certificate, including its -----BEGIN CERTIFICATE----- and -----END CERTIFICATE----- lines")
 }
 
 // parseErr returns the error of Parse.

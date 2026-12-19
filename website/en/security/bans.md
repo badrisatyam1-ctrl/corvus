@@ -29,7 +29,31 @@ ban and unban by hand. Bans apply to all proxy and redirection hosts, not to the
 An automatic ban covers an IPv4 address, or for IPv6 the client's whole `/64` network (shown as
 for example `2001:db8:1:2::/64`). An IPv6 device can switch between many addresses of its `/64`, so
 banning one address would not stop it. Detections from all addresses of a `/64` count together.
-An exempt address or network inside a `/64` keeps that whole `/64` from being banned automatically.
+An exempt address or network inside a `/64` keeps that whole `/64` from being banned automatically,
+also by **Ban on bad behaviour immediately**.
+
+Behind a proxy or load balancer that listens on a dual-stack socket, IPv4 clients can arrive as
+IPv4-mapped IPv6 addresses (`::ffff:192.0.2.7`). Corvus treats them as the IPv4 address everywhere:
+bans, exempt networks, [IP lists](ip-lists.md), IP and country conditions in
+[security rules](rules.md), the counts below, and the request log.
+
+#### How detections are counted { #how-detections-are-counted }
+
+Detections and per-client request counts (for the scanner check and the
+[alerts](../operations/alerts.md) about repeated attack sources and possible scanners) are kept per
+IPv4 address and per IPv6 `/64`, for the last hour. Corvus tracks up to 200,000 clients over the hour
+(20,000 per 10 seconds) and up to 20,000 clients per minute for the request counts. When a limit is
+reached, the clients with the fewest detections are dropped to make room, so a flood of new
+addresses can't hide a client that keeps attacking. The log then shows a warning, and the Prometheus
+metric `corvus_client_entries_evicted_total` counts the dropped entries. The alerts name an IPv6
+source by its `/64`.
+
+The gateway enforces up to 250,000 active bans. If there are more, it enforces the manual bans and
+then the newest automatic bans, and the log shows a warning with the number left out. A ban the
+gateway can't store is logged as an error there and reported to Corvus, never dropped silently.
+When the gateway restarts, it loads the ban list Corvus last sent it (kept in
+`/data/run/bans-seed.json`), so bans apply from its first request. Corvus sends the current list
+within seconds, which also removes bans lifted in the meantime.
 
 !!! warning "Shared IPs"
     Where many people share one public IP (company or mobile carrier NAT), they can be banned
@@ -89,9 +113,10 @@ after saving; responses already counted stay in its window until it passes.
 
 ### Manual bans
 
-**Ban IP** bans an address for 15 minutes up to **Until removed**. In the list, **Unban** lifts a ban
-and **Make permanent** keeps it forever. From an [alert](../operations/alerts.md) about a repeated
-attack source you can ban the IP for 24 hours with one click. Search the list by part of an IP
+**Ban IP** bans an address, or a whole IPv6 `/64` written as `2001:db8:1:2::/64`, for 15 minutes up
+to **Until removed**. In the list, **Unban** lifts a ban and **Make permanent** keeps it forever.
+From an [alert](../operations/alerts.md) about a repeated attack source you can ban the IP (for IPv6,
+its `/64`) for 24 hours with one click. Search the list by part of an IP
 address or reason, and copy an address with the button next to it.
 
 Bans don't apply to the admin console (port 9443). To limit who can reach the console, use
@@ -108,21 +133,38 @@ budget.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Requests / s** | `10` | Average allowed rate per IP (`1–100000`) |
+| **Allowed requests** | `10` per second | Average allowed rate per IP, per **second** (`1–100000`) or per **minute** (`1–6000000`). Use per minute for slow limits such as sign-in pages |
 | **Burst** | `20` | Extra requests allowed in a short spike (`0–100000`) |
+| **Burst handling** | Serve at once | **Serve at once**: requests within the burst are served without waiting. **Slow down to the rate**: they are held and served at the allowed rate; **Served without delay** of them go through at once |
 | **Concurrent connections per IP** | `0` | Simultaneous connections per IP (`0–100000`; `0` = no limit). Exceeding it answers with the same status code |
 | **Status when limited** | `429` | Response code for limited requests: `429`, `503` or `403` |
 | **Observe mode** | Off | Nothing is blocked; would-be blocks are recorded in the traffic monitor |
 | **Exempt ranges** | — | CIDRs that are never limited |
 | **Enabled** | On | A disabled policy limits nothing, even on hosts it is attached to |
 
-**Burst** lets a client send requests above the average rate immediately, without queuing, up to the
-burst size (nginx `burst=… nodelay`); requests beyond the burst are refused right away. With burst
+**Burst** lets a client send requests above the average rate up to the burst size. With **Serve at
+once** (the default, nginx `burst=… nodelay`) they are served immediately; with **Slow down to the
+rate** (nginx `burst=… delay=…`) they wait until the rate allows them, which smooths out bursts but
+keeps the connections open meanwhile. Requests beyond the burst are refused right away. With burst
 set to `0`, every request arriving faster than the rate is refused immediately.
+
+### Rate limits by path
+
+A host has one policy for all its paths. Under **Rate limits by path** in the proxy host form you can
+add more policies for path prefixes, such as a strict `5` per minute for `/login` next to a
+generous policy for the whole site. A path policy counts only requests whose path starts with the
+prefix, in any case and with `;` parameters (`/login`, `/LOGIN/`, `/login;x` and `/login/reset`, not
+`/loginx`), and applies on top of the host's policy: such a request counts toward both. The path is
+written decoded, without the query string, and `/` is not allowed (that is the host's policy).
+
+nginx answers every limit of a request with one status code and one observe setting, so the
+policies used on one host (its own and its path policies) must have the same **Status when
+limited** and **Observe mode**. Saving a host or policy that would mix them is refused.
 
 Budgets are counted **per client and per host**: attaching one policy to several proxy hosts gives
 each host its own budget rather than sharing a single bucket across them. Requests matched by an
-**Allow** rule in [security rules](rules.md) are not rate limited.
+**Allow** rule in [security rules](rules.md) are not rate limited. Budgets are kept in the gateway's
+memory: with several Corvus instances behind a load balancer, each instance counts on its own.
 
 !!! tip
     Start a new policy in **Observe mode**, watch the *Traffic monitor* for a few days, then turn

@@ -25,7 +25,10 @@ import { pagesStrings } from "./de/pages";
 import { consoleHostStrings } from "./de/consolehost";
 import { challengeStrings } from "./de/challenge";
 import { underAttackStrings } from "./de/underattack";
+import { exceptionsStrings } from "./de/exceptions";
 import { signinStrings } from "./de/signin";
+import { inspectionStrings } from "./de/inspection";
+import { signinSecStrings } from "./de/signinsec";
 import { backendTlsStrings } from "./de/backendtls";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
@@ -83,6 +86,7 @@ export const de: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "Keine Zugriffswarteschlangen", noRoomsDesc: "Erstellen Sie eine Zugriffswarteschlange, um hier ihren Live-Status zu sehen.",
   systemHealth: "Systemzustand", controlPlane: "Steuerungsserver",
   redisDown: "Die Cache-Datenbank ist nicht erreichbar. Zugriffswarteschlangen folgen ihrer jeweiligen Fehlerrichtlinie (fail-open / fail-closed).",
+  logDropsNote: "{n} Zugriffsprotokolleinträge konnten in der letzten Stunde nicht an corvus-control übergeben werden. Sicherheitsereignisse darin (Angriffserkennungen, fehlgeschlagene Anmeldungen) wurden für automatische Sperren und Warnungen nicht gezählt.",
   cacheDb: "Cache-Datenbank",
   recentActivity: "Letzte Aktivitäten", noActivity: "Noch keine Aktivitäten", expiringCerts: "Ablaufende Zertifikate", noExpiring: "Keine Zertifikate laufen in Kürze ab",
   noExpiringDesc: "Zertifikate, die innerhalb von 30 Tagen ablaufen, werden hier markiert.", daysLeft: "Noch {n} Tage", expired: "Abgelaufen", manageCerts: "Zertifikate verwalten",
@@ -251,12 +255,13 @@ export const de: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "Zertifikatsausstellung fehlgeschlagen", ruled_acme_failed: "Warnt, wenn die ACME-Ausstellung oder -Erneuerung fehlschlägt.",
   rule_deploy_failed: "Bereitstellung fehlgeschlagen", ruled_deploy_failed: "Warnt, wenn das Gateway die generierte Konfiguration ablehnt.",
   rule_login_failed: "Fehlgeschlagene Admin-Anmeldungen", ruled_login_failed: "Warnt, wenn fehlgeschlagene Anmeldungen im Zeitfenster den Schwellenwert überschreiten.",
+  rule_log_dropped: "Verlorene Zugriffsprotokolle", ruled_log_dropped: "Warnt, wenn das Gateway Zugriffsprotokolle nicht an corvus-control übergeben kann. Sicherheitsereignisse darin zählen weder für automatische Sperren noch für andere Warnungen.",
   thrl_error_rate: "5xx-Rate ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "ggü. Durchschnitt", thrl_rate_limited: "Blockiert ≥", thrl_exploit: "Erkannt ≥",
   thrl_waitroom_queue: "Wartend ≥", thrl_cert_expiry: "Resttage ≤", thrl_login_failed: "Fehlversuche ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "Anstieg der 5xx-Fehlerrate · {s}", alt_latency_p95: "Erhöhte Latenz · {s}", alt_traffic_spike: "Traffic-Spitze", alt_rate_limited: "Anstieg der Ratenbegrenzung · {s}", alt_exploit: "Mehr Exploit-Versuche · {s}",
   alt_security_events: "Anstieg von Sicherheitsereignissen · {s}", alt_attack_source: "Wiederholte Angriffe von {s}", alt_scan_suspect: "Scanner-Verdacht · {s}", alt_waitroom_queue: "Wartende Besucher in Zugriffswarteschlange · {s}", alt_redis_down: "Cache-Datenbank getrennt",
-  alt_cert_expiry: "Zertifikat läuft ab · {s}", alt_acme_failed: "Zertifikatsausstellung/-erneuerung fehlgeschlagen · {s}", alt_deploy_failed: "Konfiguration abgelehnt · Version #{s}", alt_login_failed: "Wiederholt fehlgeschlagene Admin-Anmeldungen",
+  alt_cert_expiry: "Zertifikat läuft ab · {s}", alt_acme_failed: "Zertifikatsausstellung/-erneuerung fehlgeschlagen · {s}", alt_deploy_failed: "Konfiguration abgelehnt · Version #{s}", alt_login_failed: "Wiederholt fehlgeschlagene Admin-Anmeldungen", alt_log_dropped: "Zugriffsprotokolle verloren",
   // users
   navUsers: "Benutzer", usersDesc: "Verwalten Sie, wer mit welchen Berechtigungen auf die Konsole zugreifen kann.",
   roleAdmin: "Administrator", roleOperator: "Operator", roleViewer: "Betrachter",
@@ -298,13 +303,13 @@ export const de: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "Proxy-Hosts, für die diese Regel ausgewertet wird.", selectedHosts: "Ausgewählte Hosts", manageIpLists: "IP-Listen verwalten →",
   condGroupN: "Bedingungsgruppe {n}", addAndCond: "Bedingung hinzufügen (und)", addOrGroup: "Oder-Gruppe hinzufügen", exprLimits: "Bis zu {g} Gruppen × je {c} Bedingungen",
   connector: "Bedingungsverknüpfung", connAnd: "Und", connOr: "Oder",
-  condFieldN: "Feld von Bedingung {n}", condOpN: "Operator von Bedingung {n}", condValueN: "Wert von Bedingung {n}", headerNameN: "Header-Name von Bedingung {n}", removeCondN: "Bedingung {n} entfernen",
+  condFieldN: "Feld von Bedingung {n}", condOpN: "Operator von Bedingung {n}", condValueN: "Wert von Bedingung {n}", argNameN: "Parametername von Bedingung {n}", headerNameN: "Header-Name von Bedingung {n}", removeCondN: "Bedingung {n} entfernen",
   noIpListsYet: "Keine IP-Listen", searchCountry: "Ländername oder -code suchen", tagLineHint: "Wert eingeben und Eingabetaste drücken",
   caseInsensitive: "Groß-/Kleinschreibung ignorieren", geoipMissingCond: "Die Länderdatenbank ist nicht verfügbar, daher trifft diese Bedingung derzeit nie zu.",
   fieldRequired: "Erforderlich", fixHighlighted: "Korrigieren Sie die markierten Felder und speichern Sie erneut.",
   errNoConditions: "Mindestens eine Bedingung hinzufügen", errTooManyGroups: "Höchstens {n} Gruppen", errTooManyConds: "Höchstens {n} Bedingungen pro Gruppe",
   errValueRequired: "Wert eingeben", errOneValue: "Dieser Operator akzeptiert nur einen Wert", errTooManyValues: "Höchstens {n} Werte",
-  errValueTooLong: "Jeder Wert darf höchstens {n} Zeichen lang sein", errBadIp: "Einige Werte sind keine gültigen IPs oder CIDRs", errHeaderName: "Gültigen Header-Namen eingeben",
+  errValueTooLong: "Jeder Wert darf höchstens {n} Zeichen lang sein", errBadIp: "Einige Werte sind keine gültigen IPs oder CIDRs", errArgName: "Gültigen Parameternamen eingeben (Buchstaben, Ziffern, _ . - [ ])", errHeaderName: "Gültigen Header-Namen eingeben",
   errRegexTooLong: "Der reguläre Ausdruck darf höchstens {n} Zeichen lang sein", errBadRegex: "Ungültiger regulärer Ausdruck", errHostsRequired: "Mindestens einen Host auswählen",
   rule: "Regel", country: "Land", searchRuleEvents: "IP, Pfad oder Host suchen", noRuleEvents: "Keine Regelereignisse",
   noRuleEventsDesc: "Anfragen, die einer Regel entsprechen, werden hier angezeigt (neueste zuerst).",
@@ -349,7 +354,10 @@ export const de: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...backendTlsStrings,
   ...consoleStrings,
   ...a11yStrings,
@@ -357,8 +365,8 @@ export const de: Partial<Record<keyof typeof ko, string>> = {
 
 export const deRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "IP-Adresse", "ip.country": "Land", "http.host": "Host", "http.path": "Pfad", "http.query": "Query-String",
-    "http.method": "Methode", "http.user_agent": "User-Agent", "http.user_agent_list": "User-Agent-Liste", "http.referer": "Referer", "http.header": "Anfrage-Header", "http.body": "Anfrage-Body", "http.scheme": "Schema",
+    "ip.src": "IP-Adresse", "ip.country": "Land", "http.host": "Host", "http.path": "Pfad", "http.path_normalized": "Pfad (normalisiert)", "http.query": "Query-String", "http.query_decoded": "Query-String (dekodiert)", "http.query_arg": "Query-Parameter", "http.body_arg": "Body-Parameter",
+    "http.method": "Methode", "http.user_agent": "User-Agent", "http.user_agent_list": "User-Agent-Liste", "http.referer": "Referer", "http.header": "Anfrage-Header", "http.body": "Anfrage-Body", "http.scheme": "Schema", "http.body_state": "Prüfstatus des Anfrage-Bodys",
   },
   op: {
     in: "ist eines von", not_in: "ist keines von", eq: "gleich", ne: "ungleich", contains: "enthält", not_contains: "enthält nicht",
@@ -374,7 +382,7 @@ export const deAuditLabels: AuditLabels = {
   area: {
     proxy_host: "Proxy-Host", stream: "Stream", redirection_host: "Weiterleitungs-Host", waitroom: "Zugriffswarteschlange", certificate: "Zertifikat", dns_credential: "DNS-Zugangsdaten", deploy: "Bereitstellung", auth: "Authentifizierung", setup: "Einrichtung",
     rate_limit: "Ratenbegrenzung", access_list: "Basic-Authentifizierung", security_rule: "Sicherheitsregel", ip_list: "IP-Liste", geoip: "Länderdatenbank", settings: "Einstellungen", network: "Netzwerk", import: "Import", mfa: "MFA", user: "Konto", ban: "IP-Sperre", autoban: "Automatische Sperre", sso: "SSO", token: "API-Token", alert_channel: "Alarmkanal", alert_rules: "Alarmregeln", backup: "Sicherung", managed_rules: "Verwaltete Regeln", page: "Seite", retention: "Datenaufbewahrung", unknown_hosts: "Unbekannte Hosts",
-    traffic: "Traffic", under_attack: "Angriffsmodus", signin_user: "Anmeldebenutzer", signin_group: "Anmeldegruppe",
+    traffic: "Traffic", under_attack: "Angriffsmodus", signin_user: "Anmeldebenutzer", signin_group: "Anmeldegruppe", exception: "Sicherheitsausnahme",
   },
   verb: {
     create: "erstellt", update: "geändert", delete: "gelöscht", upload: "hochgeladen", apply: "angewendet", rollback: "zurückgesetzt", login: "angemeldet", logout: "abgemeldet",

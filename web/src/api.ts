@@ -124,13 +124,25 @@ export interface User {
 export type LoginResult = User | { mfa_required: true; mfa_token: string };
 
 export type ClientIPMode = "direct" | "cloudflare" | "trusted_proxies";
+export type BodyOversize = "pass" | "block";
+export type ExploitCategory = "traversal" | "dotfile" | "scanner" | "sqli" | "xss" | "lfi" | "php-cgi" | "php-code" | "log4shell";
+/** path "" = the whole host. */
+export interface ExploitExemption { category: ExploitCategory; path: string }
 
 export interface ProxyHost {
   id: number; domains: string[]; forward_scheme: string; forward_host: string; forward_port: number;
   websocket: boolean; certificate_id: number | null; ssl_forced: boolean; http2: boolean;
   waitroom_id: number | null; waitroom_path: string; advanced_config: string; enabled: boolean;
   client_ip?: ClientIPMode; rate_limit_id?: number | null; access_list_id?: number | null; block_exploits?: boolean;
+  /** Further rate limit policies for path prefixes (on top of rate_limit_id). */
+  rate_limit_paths?: RateLimitPath[];
   body_inspection?: "off" | "log" | "block"; body_max_kb?: number;
+  /** Bodies above body_max_kb: refused (with body inspection in block mode) or let through. */
+  body_oversize?: BodyOversize;
+  /** Path prefixes (uploads) where bodies above the limit pass even when refused elsewhere. */
+  body_oversize_pass?: string[];
+  /** Attack-pattern categories ("block exploits") not blocked, everywhere or under a path. */
+  exploit_exempt?: ExploitExemption[];
   security_headers?: SecurityHeaders;
   /** null = global default (100 MB), 0 = unlimited. */
   max_upload_mb?: number | null;
@@ -161,12 +173,20 @@ export type LoginMode = "pin" | "users";
 export interface HostLogin {
   enabled: boolean; mode: LoginMode | ""; group_ids: number[]; session_hours: number; exclude_paths: string[]; pass_user: boolean;
   pin_set?: boolean; pin?: string;
+  /** Read-only: the PIN was set when shorter PINs were accepted. */
+  pin_short?: boolean;
 }
 
 /** A person who can sign in to the login page of proxy hosts (GET /api/signin-users). */
 export interface SigninUser {
   id: number; username: string; totp_required: boolean; totp_enrolled: boolean; enabled: boolean; note: string;
   group_ids: number[]; last_login_at: string | null; created_at: string; updated_at: string;
+  /** Until when the pending two-step enrolment code works (null: none issued). */
+  enroll_code_expires?: string | null;
+  /** Unused recovery codes. */
+  recovery_codes_left?: number;
+  /** A newly issued enrolment code: only in the answer that issued it. */
+  enroll_code?: string;
 }
 /** A group of sign-in users; hosts = proxy hosts whose login page allows it. */
 export interface SigninGroup { id: number; name: string; user_ids: number[]; hosts: number; created_at: string; updated_at: string }
@@ -205,6 +225,8 @@ export type UnderAttackMode = "off" | "on" | "auto";
 export interface UnderAttackConfig {
   mode: "js" | "cookie"; difficulty: number; ttl_s: number; bind: "ip" | "ip_ua";
   rps: number; blocked_pct: number; window_s: number; duration_s: number;
+  /** Parent domain the pass cookie is set for (optional): shared by hosts with the same setting. */
+  cookie_domain?: string;
 }
 /** GET /api/under-attack */
 export interface UnderAttackStatus {
@@ -282,8 +304,10 @@ export interface TrafficSummary {
 export interface Overview {
   proxy_hosts: number; proxy_hosts_enabled: number; waitrooms: number; certificates: number;
   active_version: Version | null; dirty: boolean; redis: boolean; rooms: LiveStats[]; version: string;
-  /** error: why the gateway is down (set only while it is not running). */
-  gateway?: { running: boolean; uptime_s?: number; error?: string };
+  /** error: why the gateway is down (set only while it is not running).
+   *  log_dropped_*: access log records the gateway could not deliver to corvus-control
+   *  (their security events were not counted), in the last hour and since it started. */
+  gateway?: { running: boolean; uptime_s?: number; error?: string; log_dropped_1h?: number; log_dropped_total?: number };
   traffic?: TrafficSummary | null;
   certificates_expiring?: number;
   /** A newer Corvus release (checked on GitHub by the server), or null. */
@@ -293,7 +317,14 @@ export interface Overview {
 export interface RateLimit {
   id: number; name: string; requests_per_second: number; burst: number; max_connections: number; status_code: number;
   dry_run: boolean; exempt_cidrs: string[]; enabled: boolean; hosts?: number;
+  /** > 0: the rate is per minute (requests_per_second is then 0). Absent from servers before it existed. */
+  requests_per_minute?: number;
+  /** nodelay: requests within the burst are served at once; delay: the first burst_delay of them, the others slowed down to the rate. */
+  burst_mode?: "nodelay" | "delay"; burst_delay?: number;
 }
+
+/** A further rate limit policy for the requests of a proxy host under a path prefix. */
+export interface RateLimitPath { path: string; rate_limit_id: number }
 
 /** Extra gateway listeners that expect a PROXY protocol header (ports 80/443 are unchanged).
  *  trusted: tunnels / load balancers whose header is believed (not the X-Forwarded-For trusted proxies). */
@@ -314,13 +345,14 @@ export interface AccessList {
 }
 
 export type RuleField =
-  | "ip.src" | "ip.country" | "http.host" | "http.path" | "http.query" | "http.method"
-  | "http.user_agent" | "http.user_agent_list" | "http.referer" | "http.header" | "http.scheme" | "http.body";
+  | "ip.src" | "ip.country" | "http.host" | "http.path" | "http.path_normalized" | "http.query" | "http.query_decoded"
+  | "http.query_arg" | "http.body_arg" | "http.method"
+  | "http.user_agent" | "http.user_agent_list" | "http.referer" | "http.header" | "http.scheme" | "http.body" | "http.body_state";
 export type RuleOperator =
   | "in" | "not_in" | "eq" | "ne" | "contains" | "not_contains" | "starts_with" | "ends_with"
   | "matches" | "not_matches" | "exists" | "not_exists";
 export interface RuleCondition { field: RuleField; name?: string; operator: RuleOperator; value: string[]; ci?: boolean }
-export type RuleAction = "block" | "allow" | "log" | "challenge";
+export type RuleAction = "block" | "allow" | "log" | "challenge" | "skip";
 /** Rule event actions: rule actions plus the outcome of a challenge answer. */
 export type RuleEventAction = RuleAction | "challenge_pass" | "challenge_fail";
 export type ChallengeMode = "js" | "cookie";
@@ -329,6 +361,8 @@ export interface SecurityRule {
   id: number; name: string; description: string; enabled: boolean; position: number;
   action: RuleAction; status_code: number; skip_basic_auth: boolean;
   challenge_mode: ChallengeMode; challenge_difficulty: number; challenge_ttl_s: number; challenge_bind: ChallengeBind;
+  /** Action "skip": checks left out ("challenge", "exploits[:category]", "body[:signature]"). */
+  skip?: string[];
   scope: "all" | "hosts"; host_ids: number[];
   expression: { groups: RuleCondition[][] };
   hits_24h?: number; last_hit_at?: string | null; created_at?: string; updated_at?: string;
@@ -341,7 +375,7 @@ export interface GeoipStatus { available: boolean; source?: string; updated_at?:
 export type ListKind = "ip" | "user_agent";
 /** A list for security rules: IPs/CIDRs or User-Agent substrings; optionally fed from a URL (then read-only). */
 export interface IpList {
-  id: number; name: string; description: string; kind?: ListKind; items: string[]; rules?: number; created_at?: string; updated_at?: string;
+  id: number; name: string; description: string; kind?: ListKind; items: string[]; rules?: number; exceptions?: number; created_at?: string; updated_at?: string;
   /** Number of entries; IP lists fed from a URL keep their entries in a range file (items is empty). */
   item_count?: number; range_count?: number; data_hash?: string; data_missing?: boolean;
   source_url?: string; refresh_s?: number; fetched_at?: string | null; checked_at?: string | null; fetch_error?: string; fetch_error_hint?: string; fetch_warning?: string;
@@ -363,6 +397,12 @@ export interface LogLine {
   ts: number | string; host: string; method: string; path: string; status: number; rt_ms: number; bytes: number; ip: string; wr?: string; ua?: string; rule?: string;
   // traffic sources: referrer origin (scheme://host only) and UTM values
   ref?: string; utm_source?: string; utm_medium?: string; utm_campaign?: string;
+  // 1.11.0: rule is the attack-pattern category, kept under its old name (same as exploit)
+  exploit?: string; body?: string; rl?: string; sec_rule?: string; ban?: string;
+  /** Request id: the reference block and challenge pages show. */
+  rid?: string;
+  /** Security exceptions and skip rules the request used: "<flags>:<source>><skip>;…". */
+  exc?: string;
 }
 export type EventKind = "rate_limited" | "blocked_exploit" | "server_error" | "waitroom_queue" | "waitroom_fail"
   | "exploit_detected" | "blocked_rule" | "rule_logged" | "blocked_body" | "body_detected" | "banned" | "rate_limit_dry_run"

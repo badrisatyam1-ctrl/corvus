@@ -3,13 +3,17 @@
         if ($corvus_https_redirect) { return 301 https://$host$request_uri; }
 {{- end}}
 {{- with .RateLimit}}
-        limit_req zone=corvus_rl{{.ID}}{{if gt .Burst 0}} burst={{.Burst}} nodelay{{end}};
+{{- range .Reqs}}
+        limit_req zone={{.Zone}}{{.Args}};
+{{- end}}
         limit_req_status {{.StatusCode}};
 {{- if .DryRun}}
         limit_req_dry_run on;
 {{- end}}
-{{- if gt .MaxConnections 0}}
-        limit_conn corvus_cl{{.ID}} {{.MaxConnections}};
+{{- if .Conns}}
+{{- range .Conns}}
+        limit_conn {{.Zone}} {{.Max}};
+{{- end}}
         limit_conn_status {{.StatusCode}};
 {{- if .DryRun}}
         limit_conn_dry_run on;
@@ -44,9 +48,15 @@
             # see the same value the browser sent.
             proxy_set_header Host $corvus_proxy_host;
             proxy_set_header X-Real-IP $remote_addr;
-            # Always the verified client address (after real-IP processing); client-supplied
-            # X-Forwarded-For values are never passed on, so upstreams cannot be spoofed.
+            # Always the verified client address (after real-IP processing); a client-supplied
+            # X-Forwarded-For value is never passed on. The other client-address headers
+            # applications read are overwritten with the same address, so a visitor cannot
+            # choose the address an application sees through any of them.
             proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header True-Client-IP $remote_addr;
+            proxy_set_header X-Client-IP $remote_addr;
+            proxy_set_header X-Cluster-Client-IP $remote_addr;
+            proxy_set_header CF-Connecting-IP $remote_addr;
             proxy_set_header X-Forwarded-Proto $scheme;
             # The host as this gateway saw it; the other forwarding headers a client could
             # send are dropped. Applications that build links or cache keys from them
@@ -56,6 +66,10 @@
             proxy_set_header Forwarded "";
             # Framework-internal headers clients must never set (Next.js CVE-2025-29927).
             proxy_set_header X-Middleware-Subrequest "";
+            # URL override headers (Symfony, Laminas, IIS rewrite): the application would
+            # route by them instead of the path the security rules checked.
+            proxy_set_header X-Original-URL "";
+            proxy_set_header X-Rewrite-URL "";
             # The signed-in user of the login page ("pass user"), else nothing: a value a
             # client sent is never passed on (corvus/rules.lua also removes it).
             proxy_set_header X-Corvus-User $corvus_user;
@@ -179,6 +193,28 @@ map $uri $corvus_qroom_{{.ID}} {
 }
 {{- end}}
 
+{{- with .RateLimit}}
+{{- range .Paths}}
+
+# Rate limit policy #{{.Policy.ID}} "{{.Policy.Name}}" for paths under {{.Path}}: {{.Policy.Rate}}, burst {{.Policy.Burst}}{{if .Policy.DryRun}} (dry run){{end}}.
+# Case-insensitive and ";"-parameter aware, as the access queue path. Not limited: the
+# policy's exempt networks, requests a security rule allowed ($corvus_skip) or a security
+# exception lets past the rate limit ($corvus_rlx), other paths.
+map $uri $corvus_rlp{{$.ID}}_{{.N}}_on {
+    default "";
+    "~*^{{rxpath .Path}}(?:[/;]|$)" "1";
+}
+map "$corvus_rl{{.Policy.ID}}_exempt$corvus_skip$corvus_rlx$corvus_rlp{{$.ID}}_{{.N}}_on" $corvus_rlp{{$.ID}}_{{.N}}_key {
+    "01"    "$corvus_client";
+    default "";
+}
+limit_req_zone $corvus_rlp{{$.ID}}_{{.N}}_key zone=corvus_rlp{{$.ID}}_{{.N}}:2m rate={{.Policy.Rate}};
+{{- if gt .Policy.MaxConnections 0}}
+limit_conn_zone $corvus_rlp{{$.ID}}_{{.N}}_key zone=corvus_clp{{$.ID}}_{{.N}}:2m;
+{{- end}}
+{{- end}}
+{{- end}}
+
 server {
     listen {{.P.HTTPPort}};
 {{- if .P.IPv6}}
@@ -207,6 +243,9 @@ server {
     set $corvus_cc "";
     set $corvus_body "";
     set $corvus_ban "";
+    set $corvus_xskip "";
+    set $corvus_exc "";
+    set $corvus_rlx "";
     set $corvus_skip "";
     set $corvus_auth "Restricted";
     set $corvus_user "";
@@ -262,15 +301,19 @@ server {
     # not set its own (the gateway's own locations opt out of Basic auth and the access
     # queue).
 {{- with .RateLimit}}
-    limit_req zone=corvus_rl{{.ID}}{{if gt .Burst 0}} burst={{.Burst}} nodelay{{end}};
+{{- range .Reqs}}
+    limit_req zone={{.Zone}}{{.Args}};
+{{- end}}
 {{- if not ($.OwnServer "limit_req_status")}}
     limit_req_status {{.StatusCode}};
 {{- end}}
 {{- if and .DryRun (not ($.OwnServer "limit_req_dry_run"))}}
     limit_req_dry_run on;
 {{- end}}
-{{- if gt .MaxConnections 0}}
-    limit_conn corvus_cl{{.ID}} {{.MaxConnections}};
+{{- if .Conns}}
+{{- range .Conns}}
+    limit_conn {{.Zone}} {{.Max}};
+{{- end}}
 {{- if not ($.OwnServer "limit_conn_status")}}
     limit_conn_status {{.StatusCode}};
 {{- end}}

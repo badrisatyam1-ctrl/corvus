@@ -133,6 +133,8 @@ cannot be read is refused when you save. The same works for the
 Click **Upload certificate** and paste the certificate (PEM, with the chain) and its private key.
 Put the server certificate first and the intermediate certificates after it. The private key must
 belong to the server certificate and must not have a passphrase.
+If your CA gave you a `.p7b` (PKCS#7) bundle, convert it to PEM first, for example with
+`openssl pkcs7 -print_certs -in cert.p7b -out cert.pem`.
 
 When the certificate is renewed, open the row menu and choose **Replace**. The certificate keeps its
 ID and its hosts; they are redeployed with the new one.

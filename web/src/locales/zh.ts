@@ -25,7 +25,10 @@ import { pagesStrings } from "./zh/pages";
 import { consoleHostStrings } from "./zh/consolehost";
 import { challengeStrings } from "./zh/challenge";
 import { underAttackStrings } from "./zh/underattack";
+import { exceptionsStrings } from "./zh/exceptions";
 import { signinStrings } from "./zh/signin";
+import { inspectionStrings } from "./zh/inspection";
+import { signinSecStrings } from "./zh/signinsec";
 import { backendTlsStrings } from "./zh/backendtls";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
@@ -84,6 +87,7 @@ export const zh: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "暂无访问排队", noRoomsDesc: "创建访问排队后，可在此处查看其实时状态。",
   systemHealth: "系统健康", controlPlane: "控制服务器",
   redisDown: "无法连接缓存数据库。访问排队将按各自的故障策略（fail-open / fail-closed）运行。",
+  logDropsNote: "最近 1 小时内有 {n} 条访问日志未能传给 corvus-control。其中的安全事件（攻击检测、登录失败）未计入自动封禁和告警。",
   cacheDb: "缓存数据库",
   recentActivity: "最近活动", noActivity: "暂无活动", expiringCerts: "即将过期的证书", noExpiring: "暂无即将过期的证书",
   noExpiringDesc: "30 天内过期的证书将在此处提示。", daysLeft: "剩余 {n} 天", expired: "已过期", manageCerts: "管理证书",
@@ -252,12 +256,13 @@ export const zh: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "证书签发失败", ruled_acme_failed: "ACME 签发或续期失败时告警。",
   rule_deploy_failed: "部署失败", ruled_deploy_failed: "网关拒绝生成的配置时告警。",
   rule_login_failed: "管理员登录失败", ruled_login_failed: "统计窗口内登录失败次数超过阈值时告警。",
+  rule_log_dropped: "访问日志丢失", ruled_log_dropped: "网关无法将访问日志传给 corvus-control 时告警。其中的安全事件不会计入自动封禁和其他告警。",
   thrl_error_rate: "5xx 错误率 ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "相对平均值", thrl_rate_limited: "拦截数 ≥", thrl_exploit: "检测数 ≥",
   thrl_waitroom_queue: "排队人数 ≥", thrl_cert_expiry: "剩余天数 ≤", thrl_login_failed: "失败次数 ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "5xx 错误率突增 · {s}", alt_latency_p95: "延迟升高 · {s}", alt_traffic_spike: "流量突增", alt_rate_limited: "速率限制激增 · {s}", alt_exploit: "漏洞利用尝试增加 · {s}",
   alt_security_events: "安全事件增加 · {s}", alt_attack_source: "重复攻击来源 IP · {s}", alt_scan_suspect: "疑似扫描器 · {s}", alt_waitroom_queue: "访问排队出现等待 · {s}", alt_redis_down: "缓存数据库连接中断",
-  alt_cert_expiry: "证书即将过期 · {s}", alt_acme_failed: "证书签发/续期失败 · {s}", alt_deploy_failed: "配置部署被拒绝 · 版本 #{s}", alt_login_failed: "管理员登录反复失败",
+  alt_cert_expiry: "证书即将过期 · {s}", alt_acme_failed: "证书签发/续期失败 · {s}", alt_deploy_failed: "配置部署被拒绝 · 版本 #{s}", alt_login_failed: "管理员登录反复失败", alt_log_dropped: "访问日志丢失",
   // users
   navUsers: "用户", usersDesc: "管理可访问控制台的用户及其权限。",
   roleAdmin: "管理员", roleOperator: "运维", roleViewer: "只读",
@@ -299,13 +304,13 @@ export const zh: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "评估此规则的代理主机。", selectedHosts: "所选主机", manageIpLists: "管理 IP 列表 →",
   condGroupN: "条件组 {n}", addAndCond: "添加条件（且）", addOrGroup: "添加或条件组", exprLimits: "最多 {g} 个组 × 每组 {c} 个条件",
   connector: "条件连接符", connAnd: "且", connOr: "或",
-  condFieldN: "条件 {n} 字段", condOpN: "条件 {n} 运算符", condValueN: "条件 {n} 值", headerNameN: "条件 {n} 请求头名称", removeCondN: "移除条件 {n}",
+  condFieldN: "条件 {n} 字段", condOpN: "条件 {n} 运算符", condValueN: "条件 {n} 值", argNameN: "条件 {n} 参数名称", headerNameN: "条件 {n} 请求头名称", removeCondN: "移除条件 {n}",
   noIpListsYet: "暂无 IP 列表", searchCountry: "搜索国家/地区名称或代码", tagLineHint: "输入值后按 Enter",
   caseInsensitive: "忽略大小写", geoipMissingCond: "国家/地区数据库不可用，此条件当前不会匹配。",
   fieldRequired: "必填", fixHighlighted: "请修正高亮显示的字段后重新保存。",
   errNoConditions: "请至少添加一个条件", errTooManyGroups: "最多 {n} 个组", errTooManyConds: "每组最多 {n} 个条件",
   errValueRequired: "请输入值", errOneValue: "此运算符仅接受单个值", errTooManyValues: "最多 {n} 个值",
-  errValueTooLong: "每个值最多 {n} 个字符", errBadIp: "部分值不是有效的 IP 或 CIDR", errHeaderName: "请输入有效的请求头名称",
+  errValueTooLong: "每个值最多 {n} 个字符", errBadIp: "部分值不是有效的 IP 或 CIDR", errArgName: "请输入有效的参数名称（字母、数字、_ . - [ ]）", errHeaderName: "请输入有效的请求头名称",
   errRegexTooLong: "正则表达式最多 {n} 个字符", errBadRegex: "正则表达式无效", errHostsRequired: "请至少选择一个主机",
   rule: "规则", country: "国家/地区", searchRuleEvents: "搜索 IP、路径或主机", noRuleEvents: "暂无规则事件",
   noRuleEventsDesc: "匹配规则的请求将按时间倒序显示在此处。",
@@ -350,7 +355,10 @@ export const zh: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...backendTlsStrings,
   ...consoleStrings,
   ...a11yStrings,
@@ -358,8 +366,8 @@ export const zh: Partial<Record<keyof typeof ko, string>> = {
 
 export const zhRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "IP 地址", "ip.country": "国家/地区", "http.host": "主机", "http.path": "路径", "http.query": "查询字符串",
-    "http.method": "方法", "http.user_agent": "User-Agent", "http.user_agent_list": "User-Agent 列表", "http.referer": "Referer", "http.header": "请求头", "http.body": "请求体", "http.scheme": "协议",
+    "ip.src": "IP 地址", "ip.country": "国家/地区", "http.host": "主机", "http.path": "路径", "http.path_normalized": "路径（规范化）", "http.query": "查询字符串", "http.query_decoded": "查询字符串（已解码）", "http.query_arg": "查询参数", "http.body_arg": "请求体参数",
+    "http.method": "方法", "http.user_agent": "User-Agent", "http.user_agent_list": "User-Agent 列表", "http.referer": "Referer", "http.header": "请求头", "http.body": "请求体", "http.scheme": "协议", "http.body_state": "请求体检查状态",
   },
   op: {
     in: "属于", not_in: "不属于", eq: "等于", ne: "不等于", contains: "包含", not_contains: "不包含",
@@ -375,7 +383,7 @@ export const zhAuditLabels: AuditLabels = {
   area: {
     proxy_host: "代理主机", stream: "流转发", redirection_host: "重定向主机", waitroom: "访问排队", certificate: "证书", dns_credential: "DNS 凭据", deploy: "部署", auth: "认证", setup: "初始设置",
     rate_limit: "速率限制", access_list: "Basic 认证", security_rule: "安全规则", ip_list: "IP 列表", geoip: "国家/地区数据库", settings: "设置", network: "网络", import: "导入", mfa: "MFA", user: "账号", ban: "IP 封禁", autoban: "自动封禁", sso: "SSO", token: "API 令牌", alert_channel: "告警渠道", alert_rules: "告警规则", backup: "备份", managed_rules: "托管规则", page: "页面", retention: "数据保留", unknown_hosts: "未知主机",
-    traffic: "流量", under_attack: "受攻击模式", signin_user: "登录用户", signin_group: "登录用户分组",
+    traffic: "流量", under_attack: "受攻击模式", signin_user: "登录用户", signin_group: "登录用户分组", exception: "安全例外",
   },
   verb: {
     create: "已创建", update: "已更新", delete: "已删除", upload: "已上传", apply: "已应用", rollback: "已回滚", login: "登录", logout: "退出登录",

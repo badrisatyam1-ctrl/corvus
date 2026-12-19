@@ -37,7 +37,7 @@ After an upgrade, both places should show the version you pulled. With `latest`,
 instead:
 
 ```yaml
-    image: 'ghcr.io/corvus-gateway/gateway:1.10.16'
+    image: 'ghcr.io/corvus-gateway/gateway:1.10.17'
 ```
 
 Release notes: [GitHub releases](https://github.com/corvus-gateway/corvus/releases).
@@ -55,6 +55,44 @@ Database migrations only go forward: when a new version starts, it applies datab
 - **PostgreSQL (`CORVUS_DB_URL`):** The backup archive does not include an external PostgreSQL database, so restore the `pg_dump` taken before the upgrade as well.
 - **What changes:** Settings changed after the upgrade are lost because the backup is from before it, and items excluded from backups (such as traffic history, request logs, and IP list entries fetched from a URL — see [Backup & restore](../operations/backup.md)) start empty again.
 
+## Notes for 1.11.0 { #notes-1-11 }
+
+- **Security exceptions**: a new page under *Security*. Nothing changes until you add one.
+- **Skip rules no longer skip evasion results.** A Skip checks rule that names `body:unreadable`,
+  `body:items-overflow`, `body:unsupported-charset`, `body:unparsed-json`, `body:regex-error` or
+  `body:multipart-anomaly` is deployed without that id (the deploy logs a warning with the rule ids),
+  so such bodies are refused again on hosts in **Block** mode. Saving the rule asks you to remove the
+  id. Skip rules that name an attack-pattern category or a host exemption no longer let through a
+  request that also matches another category (for example `scanner` behind `traversal`); on hosts
+  that only log attack patterns, that other category is now logged (and counts toward automatic
+  bans and security alerts).
+- **Access log records gain two trailing fields**, the request id and the exceptions field. Tools
+  that read the gateway's syslog records by position keep working; ones that take the last field as
+  `utm_campaign` must take field 20 instead.
+- The JSON answer to scripts that get a challenge now includes `request_id`.
+
+## Notes for versions after 1.10.16 { #notes-request-inspection }
+
+Request inspection got stricter. Check these before you upgrade:
+
+- **Bodies above the inspection limit**: hosts you already have keep letting them through
+  uninspected. New hosts with body inspection in **Block** mode refuse them with `413`, except under
+  the paths you list as accepting larger bodies. To protect an existing host, open it, add its upload
+  paths and choose **Refuse** (see [Bodies above the inspection limit](../proxy/proxy-hosts.md#bodies-above-the-inspection-limit)).
+- **Body inspection now also checks request headers and cookies**, decodes base64 and
+  quoted-printable multipart parts and XML character references, reads the first 8 KiB of uploaded
+  files (Log4Shell, Java serialization and React2Shell signatures only) and every string of a JSON
+  body. Hosts in **Block** mode can refuse requests that passed before; look for `header:` and
+  body events under *Security rules → Rule events*, or use **Log only** first.
+- **Request body and body argument rule conditions** of Block and Challenge rules now hold when the
+  body could not be inspected (for example a compressed request body on a host whose body inspection
+  is off or log only). Allow and Log rules no longer hold for such bodies. This includes rules added
+  from the built-in virtual-patch templates.
+- **Block known exploit paths** also checks the decoded request target, and no longer blocks
+  the words `information_schema` or `sleep(` on their own. If an application's ordinary requests are
+  now blocked, add an [attack-pattern exemption](../proxy/proxy-hosts.md#attack-pattern-exemptions).
+- The built-in rule bundle is now `2026.12.18-1` (Log4Shell signature matches nested lookups).
+
 ## Notes for 1.0.3
 
 - **Gzip** is now on for existing hosts. Turn it off per host under *Advanced* if needed.
@@ -63,3 +101,26 @@ Database migrations only go forward: when a new version starts, it applies datab
 - Advanced configs that use `$proxy_host` now see `corvus_up_<id>`.
 - Streams on a bridge network need their ports published in `docker-compose.yml`
   (see [Streams](../proxy/streams.md)).
+
+## Sign-in and SSO hardening { #sign-in-and-sso-hardening }
+
+- **SSO:** automatic user creation now requires a verified e-mail address (`email_verified: true`,
+  or no claim with **The identity provider verifies email addresses** on). SSO settings saved
+  before this release keep creating users as before: **Create users from unverified emails** is
+  shown turned on. Turn it off unless your provider needs it
+  (see [Users](../operations/users.md)). A token with `email_verified: false` no longer creates a
+  user, even with that option on: if your provider marks some addresses as unverified, those people
+  need a verified address (or a user created in the console) to sign in.
+- **Login page PIN:** new PINs need at least 6 characters. Existing shorter PINs keep working; the
+  host form marks them with a warning so you can set a longer one.
+- **Login page lock-out:** each login page now has a failure budget of its own (30 failures in 10
+  minutes, then a lock-out that doubles each time). While it is locked, only browsers that signed in
+  to the site before can sign in. After the upgrade no browser is known yet; they become known with
+  their next successful sign-in. A new **Repeated login page failures** alert reports it.
+- **Two-step verification for sign-in users:** setting up an authenticator now needs an enrolment
+  code from the console. Users already waiting to set it up can still do it without one until you
+  issue them a code (the user list shows **Can enrol without a code**). New users get 8 recovery
+  codes when they set up two-step verification; users who set it up before have none until their
+  two-step verification is reset.
+- **Sign out** on a login page now ends the session itself. Sessions created before the upgrade
+  can only be cleared from the browser and end when they expire.

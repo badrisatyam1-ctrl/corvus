@@ -24,7 +24,10 @@ import { pagesStrings } from "./ru/pages";
 import { consoleHostStrings } from "./ru/consolehost";
 import { challengeStrings } from "./ru/challenge";
 import { underAttackStrings } from "./ru/underattack";
+import { exceptionsStrings } from "./ru/exceptions";
 import { signinStrings } from "./ru/signin";
+import { inspectionStrings } from "./ru/inspection";
+import { signinSecStrings } from "./ru/signinsec";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
 import type { AuditLabels } from "../lib/audit";
@@ -83,6 +86,7 @@ export const ru: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "Нет очередей доступа", noRoomsDesc: "Создайте очередь доступа, чтобы видеть её состояние здесь.",
   systemHealth: "Состояние системы", controlPlane: "Сервер управления",
   redisDown: "Нет связи с кеш-БД. Очереди доступа работают согласно своей политике отказа (fail-open / fail-closed).",
+  logDropsNote: "За последний час {n} записей журнала доступа не удалось передать в corvus-control. События безопасности в них (обнаруженные атаки, неудачные входы) не учтены автоматическими блокировками и оповещениями.",
   cacheDb: "Кеш-БД",
   recentActivity: "Последние действия", noActivity: "Действий пока нет", expiringCerts: "Истекающие сертификаты", noExpiring: "Нет сертификатов с истекающим сроком",
   noExpiringDesc: "Мы отметим сертификаты, срок действия которых истекает в течение 30 дней.", daysLeft: "Осталось дней: {n}", expired: "Истёк", manageCerts: "Управление сертификатами",
@@ -251,12 +255,13 @@ export const ru: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "Ошибка выпуска сертификата", ruled_acme_failed: "Оповещение при ошибке выпуска или продления через ACME.",
   rule_deploy_failed: "Ошибка развёртывания", ruled_deploy_failed: "Оповещение, когда шлюз отклоняет сгенерированную конфигурацию.",
   rule_login_failed: "Неудачные входы администраторов", ruled_login_failed: "Оповещение, когда число неудачных входов в окне превышает порог.",
+  rule_log_dropped: "Потеря журнала доступа", ruled_log_dropped: "Оповещение, когда шлюз не может передать записи журнала доступа в corvus-control. События безопасности в них не учитываются автоматическими блокировками и другими оповещениями.",
   thrl_error_rate: "Доля 5xx ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "к среднему", thrl_rate_limited: "Заблокировано ≥", thrl_exploit: "Обнаружено ≥",
   thrl_waitroom_queue: "Ожидают ≥", thrl_cert_expiry: "Осталось дней ≤", thrl_login_failed: "Неудач ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "Рост доли ошибок 5xx · {s}", alt_latency_p95: "Рост задержки · {s}", alt_traffic_spike: "Всплеск трафика", alt_rate_limited: "Рост ограниченных запросов · {s}", alt_exploit: "Рост попыток эксплойтов · {s}",
   alt_security_events: "Рост событий безопасности · {s}", alt_attack_source: "Повторяющиеся атаки с {s}", alt_scan_suspect: "Подозрение на сканер · {s}", alt_waitroom_queue: "Ожидание в очереди доступа · {s}", alt_redis_down: "Кеш-БД отключена",
-  alt_cert_expiry: "Истечение сертификата · {s}", alt_acme_failed: "Ошибка выпуска/продления сертификата · {s}", alt_deploy_failed: "Конфигурация отклонена · версия #{s}", alt_login_failed: "Повторяющиеся неудачные входы администраторов",
+  alt_cert_expiry: "Истечение сертификата · {s}", alt_acme_failed: "Ошибка выпуска/продления сертификата · {s}", alt_deploy_failed: "Конфигурация отклонена · версия #{s}", alt_login_failed: "Повторяющиеся неудачные входы администраторов", alt_log_dropped: "Потеряны записи журнала доступа",
   // users
   navUsers: "Пользователи", usersDesc: "Управляйте тем, кто и с какими правами может работать в консоли.",
   roleAdmin: "Администратор", roleOperator: "Оператор", roleViewer: "Наблюдатель",
@@ -298,13 +303,13 @@ export const ru: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "Прокси-хосты, для которых проверяется это правило.", selectedHosts: "Выбранные хосты", manageIpLists: "Управление списками IP →",
   condGroupN: "Группа условий {n}", addAndCond: "Добавить условие (и)", addOrGroup: "Добавить группу (или)", exprLimits: "До {g} групп × до {c} условий в каждой",
   connector: "Связка условий", connAnd: "И", connOr: "Или",
-  condFieldN: "Поле условия {n}", condOpN: "Оператор условия {n}", condValueN: "Значение условия {n}", headerNameN: "Имя заголовка условия {n}", removeCondN: "Удалить условие {n}",
+  condFieldN: "Поле условия {n}", condOpN: "Оператор условия {n}", condValueN: "Значение условия {n}", argNameN: "Имя аргумента условия {n}", headerNameN: "Имя заголовка условия {n}", removeCondN: "Удалить условие {n}",
   noIpListsYet: "Нет списков IP", searchCountry: "Поиск по названию или коду страны", tagLineHint: "Введите значение и нажмите Enter",
   caseInsensitive: "Без учёта регистра", geoipMissingCond: "База стран недоступна, поэтому это условие сейчас никогда не срабатывает.",
   fieldRequired: "Обязательное поле", fixHighlighted: "Исправьте выделенные поля и сохраните снова.",
   errNoConditions: "Добавьте хотя бы одно условие", errTooManyGroups: "Не более {n} групп", errTooManyConds: "Не более {n} условий в группе",
   errValueRequired: "Введите значение", errOneValue: "Этот оператор принимает одно значение", errTooManyValues: "Не более {n} значений",
-  errValueTooLong: "Длина каждого значения — не более {n} символов", errBadIp: "Некоторые значения не являются допустимыми IP или CIDR", errHeaderName: "Введите допустимое имя заголовка",
+  errValueTooLong: "Длина каждого значения — не более {n} символов", errBadIp: "Некоторые значения не являются допустимыми IP или CIDR", errArgName: "Введите допустимое имя аргумента (буквы, цифры, _ . - [ ])", errHeaderName: "Введите допустимое имя заголовка",
   errRegexTooLong: "Длина регулярного выражения — не более {n} символов", errBadRegex: "Недопустимое регулярное выражение", errHostsRequired: "Выберите хотя бы один хост",
   rule: "Правило", country: "Страна", searchRuleEvents: "Поиск по IP, пути или хосту", noRuleEvents: "Нет событий правил",
   noRuleEventsDesc: "Здесь отображаются запросы, соответствующие правилам, — сначала новые.",
@@ -349,14 +354,17 @@ export const ru: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...consoleStrings,
 };
 
 export const ruRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "IP-адрес", "ip.country": "Страна", "http.host": "Хост", "http.path": "Путь", "http.query": "Строка запроса",
-    "http.method": "Метод", "http.user_agent": "User-Agent", "http.user_agent_list": "Список User-Agent", "http.referer": "Referer", "http.header": "Заголовок запроса", "http.body": "Тело запроса", "http.scheme": "Схема",
+    "ip.src": "IP-адрес", "ip.country": "Страна", "http.host": "Хост", "http.path": "Путь", "http.path_normalized": "Путь (нормализованный)", "http.query": "Строка запроса", "http.query_decoded": "Строка запроса (декодированная)", "http.query_arg": "Аргумент запроса", "http.body_arg": "Аргумент тела",
+    "http.method": "Метод", "http.user_agent": "User-Agent", "http.user_agent_list": "Список User-Agent", "http.referer": "Referer", "http.header": "Заголовок запроса", "http.body": "Тело запроса", "http.scheme": "Схема", "http.body_state": "Состояние проверки тела запроса",
   },
   op: {
     in: "входит в", not_in: "не входит в", eq: "равно", ne: "не равно", contains: "содержит", not_contains: "не содержит",
@@ -372,7 +380,7 @@ export const ruAuditLabels: AuditLabels = {
   area: {
     proxy_host: "Прокси-хост", stream: "Поток", redirection_host: "Хост перенаправления", waitroom: "Очередь доступа", certificate: "Сертификат", dns_credential: "Учётные данные DNS", deploy: "Развёртывание", auth: "Аутентификация", setup: "Настройка",
     rate_limit: "Ограничение запросов", access_list: "Basic-аутентификация", security_rule: "Правило безопасности", ip_list: "Список IP", geoip: "База стран", settings: "Настройки", network: "Сеть", import: "Импорт", mfa: "MFA", user: "Учётная запись", ban: "Блокировка IP", autoban: "Автоблокировка", sso: "SSO", token: "API-токен", alert_channel: "Канал оповещений", alert_rules: "Правила оповещений", backup: "Резервная копия", managed_rules: "Управляемые правила", page: "Страница", retention: "Хранение данных", unknown_hosts: "Неизвестные хосты",
-    traffic: "Трафик", under_attack: "Режим «под атакой»", signin_user: "Пользователь входа", signin_group: "Группа пользователей входа",
+    traffic: "Трафик", under_attack: "Режим «под атакой»", signin_user: "Пользователь входа", signin_group: "Группа пользователей входа", exception: "Исключение безопасности",
   },
   verb: {
     create: "· создание", update: "· изменение", delete: "· удаление", upload: "· загрузка", apply: "· применение", rollback: "· откат", login: "· вход", logout: "· выход",

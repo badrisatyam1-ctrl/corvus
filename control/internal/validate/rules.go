@@ -7,10 +7,12 @@ import (
 	"net/url"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"corvus/control/internal/detections"
 	"corvus/control/internal/netcfg"
 	"corvus/control/internal/store"
 )
@@ -44,26 +46,68 @@ var setOps = map[string]bool{"in": true, "not_in": true}
 
 // RuleFields lists the fields a condition may test and whether exists/not_exists apply.
 var RuleFields = map[string]struct{ set, str, exists bool }{
-	"ip.src":          {set: true},
-	"ip.country":      {set: true},
-	"http.method":     {set: true},
-	"http.scheme":     {set: true},
-	"http.host":       {str: true},
-	"http.path":       {str: true},
-	"http.query":      {str: true},
+	"ip.src":      {set: true},
+	"ip.country":  {set: true},
+	"http.method": {set: true},
+	"http.scheme": {set: true},
+	"http.host":   {str: true},
+	"http.path":   {str: true},
+	// The path as servers that read ";" parameters or "\" separators see it: ";params"
+	// removed from every segment, "\" read as "/", slashes merged, dot segments resolved.
+	"http.path_normalized": {str: true},
+	// The query string exactly as the client sent it (not decoded).
+	"http.query": {str: true},
+	// The query string percent-decoded once ("+" as space).
+	"http.query_decoded": {str: true},
+	// A named argument of the query string or of a form or JSON request body, decoded
+	// and with PHP-style names (see ArgName). A repeated argument: block, challenge and
+	// log rules match when any value matches, allow rules when every value does.
+	"http.query_arg":  {str: true, exists: true},
+	"http.body_arg":   {str: true, exists: true},
 	"http.user_agent": {str: true, exists: true},
 	// User-Agent contains (case-insensitive) any entry of a User-Agent list.
 	"http.user_agent_list": {set: true},
 	"http.referer":         {str: true, exists: true},
 	"http.header":          {str: true, exists: true},
 	"http.body":            {str: true},
+	// How completely the request body could be inspected (BodyStates).
+	"http.body_state": {set: true},
 }
+
+// ArgName returns the argument name PHP registers for a request argument name, in lower
+// case, as the gateway compares them (corvus/args.lua): leading spaces removed, "." and
+// " " become "_", "a[x]" is "a", and "a[x" (no closing bracket) is "a_x". "" when PHP
+// ignores the argument.
+func ArgName(n string) string {
+	if i := strings.IndexByte(n, 0); i >= 0 {
+		n = n[:i]
+	}
+	n = strings.TrimLeft(n, " ")
+	rest, open := "", false
+	if b := strings.IndexByte(n, '['); b >= 0 {
+		if !strings.Contains(n[b+1:], "]") {
+			rest, open = n[b+1:], true
+		}
+		n = n[:b]
+	}
+	n = strings.NewReplacer(".", "_", " ", "_").Replace(n)
+	if open {
+		n += "_" + rest
+	}
+	return strings.ToLower(n)
+}
+
+// BodyStates are the values of the "http.body_state" field (gateway corvus/body.lua):
+// no body, inspected completely, above the host's inspection limit, or not inspectable
+// (compressed, unreadable, unsupported charset, malformed multipart, invalid JSON).
+var BodyStates = []string{"none", "complete", "too_large", "uninspectable"}
 
 // bodyOps: request bodies are matched as normalised text (see gateway corvus/body.lua).
 var bodyOps = map[string]bool{"contains": true, "not_contains": true, "matches": true, "not_matches": true}
 
 var (
 	headerNameRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+	argNameRe    = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,128}$`)
 	countryRe    = regexp.MustCompile(`^[A-Z]{2}$`)
 	methodRe     = regexp.MustCompile(`^[A-Z]{1,16}$`)
 )
@@ -106,12 +150,13 @@ func SecurityRule(r *store.SecurityRule, listKind func(int64) string, hostExists
 		r.SkipBasicAuth = false
 	case "allow":
 		r.StatusCode = 403
-	case "log", "challenge":
+	case "log", "challenge", "skip":
 		r.StatusCode, r.SkipBasicAuth = 403, false
 	default:
-		errs.add("action", "invalid", "action must be block, allow, log or challenge")
+		errs.add("action", "invalid", "action must be block, allow, log, challenge or skip")
 	}
 	challengeSettings(r, &errs)
+	skipFeatures(r, &errs)
 	switch r.Scope {
 	case "", "all":
 		r.Scope, r.HostIDs = "all", []int64{}
@@ -165,6 +210,70 @@ const (
 	MaxChallengeTTL        = 7 * 86400
 )
 
+// MaxSkipFeatures bounds the checks one skip rule names.
+const MaxSkipFeatures = 50
+
+// signatureIDRe: body signature ids (rule bundle, internal/sigs) and the results of
+// bodies that could not be inspected completely (gateway corvus/body.lua UNINSPECTED).
+var signatureIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// skipFeatures normalises the checks a "skip" rule leaves out: "challenge" (the
+// under-attack challenge and challenge rules), "exploits" or "exploits:<category>"
+// (attack-pattern blocking), "body" or "body:<signature id>" (body inspection; never
+// the results of a body that could not be inspected completely, detections.Evasion).
+// Other actions keep none. Duplicates are dropped; a whole check makes its parts redundant.
+func skipFeatures(r *store.SecurityRule, errs *Errors) {
+	if r.Action != "skip" {
+		r.Skip = []string{}
+		return
+	}
+	if len(r.Skip) == 0 {
+		errs.add("skip", "required", "choose at least one check to skip")
+		return
+	}
+	if len(r.Skip) > MaxSkipFeatures {
+		errs.add("skip", "too_many", "at most %d checks per rule", MaxSkipFeatures)
+		return
+	}
+	whole := map[string]bool{}
+	for _, f := range r.Skip {
+		if f = strings.TrimSpace(f); f == "challenge" || f == "exploits" || f == "body" {
+			whole[f] = true
+		}
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for i, f := range r.Skip {
+		f = strings.TrimSpace(f)
+		kind, arg, part := strings.Cut(f, ":")
+		ok := false
+		switch kind {
+		case "challenge":
+			ok = !part
+		case "exploits":
+			ok = !part || slices.Contains(ExploitCategories, arg)
+		case "body":
+			// body:too_large lets bodies over the inspection limit through (oversize=block)
+			ok = !part || signatureIDRe.MatchString(arg) || arg == "too_large"
+			// a body that could not be inspected completely is never let through
+			if ok && detections.IsEvasion(f) {
+				errs.add(fmt.Sprintf("skip[%d]", i), "not_skippable", "%s is never skipped: a body the gateway could not inspect completely is refused", f)
+				continue
+			}
+		}
+		if !ok {
+			errs.add(fmt.Sprintf("skip[%d]", i), "invalid", "unknown check (challenge, exploits, exploits:<category>, body or body:<signature>)")
+			continue
+		}
+		if seen[f] || (part && whole[kind]) {
+			continue
+		}
+		seen[f] = true
+		out = append(out, f)
+	}
+	r.Skip = out
+}
+
 // challengeSettings validates the challenge fields of a challenge rule and resets them
 // to the defaults for other actions.
 func challengeSettings(r *store.SecurityRule, errs *Errors) {
@@ -206,12 +315,19 @@ func condition(c *store.Condition, listKind func(int64) string) error {
 	if !ok {
 		return fmt.Errorf("unknown field %q", c.Field)
 	}
-	if c.Field == "http.header" {
+	switch c.Field {
+	case "http.header":
 		c.Name = strings.ToLower(strings.TrimSpace(c.Name))
 		if !headerNameRe.MatchString(c.Name) {
 			return fmt.Errorf("a valid header name is required")
 		}
-	} else {
+	case "http.query_arg", "http.body_arg":
+		n := strings.TrimSpace(c.Name)
+		if !argNameRe.MatchString(n) || ArgName(n) == "" {
+			return fmt.Errorf("a valid argument name is required (letters, digits and _ . - [ ])")
+		}
+		c.Name = ArgName(n)
+	default:
 		c.Name = ""
 	}
 	switch {
@@ -285,6 +401,13 @@ func condition(c *store.Condition, listKind func(int64) string) error {
 			vals[i] = strings.ToLower(v)
 			if vals[i] != "http" && vals[i] != "https" {
 				return fmt.Errorf("scheme must be http or https")
+			}
+		}
+	case "http.body_state":
+		for i, v := range vals {
+			vals[i] = strings.ToLower(v)
+			if !slices.Contains(BodyStates, vals[i]) {
+				return fmt.Errorf("body state must be one of %s", strings.Join(BodyStates, ", "))
 			}
 		}
 	}

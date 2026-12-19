@@ -114,6 +114,7 @@ nav:
   - Security:
       - How protection works: security/index.md
       - Security rules: security/rules.md
+      - Security exceptions: security/exceptions.md
       - IP lists: security/ip-lists.md
       - Challenge & under attack: security/challenge.md
       - Bans & rate limits: security/bans.md
@@ -131,6 +132,7 @@ nav:
       - Forgejo or Gitea behind Corvus: guides/forgejo.md
       - Uptime Kuma behind Corvus: guides/uptime-kuma.md
       - Corvus behind a Cloudflare Tunnel: guides/cloudflare-tunnel.md
+      - A standby Corvus with keepalived: guides/standby-pair.md
   - Compare:
       - Overview: compare/index.md
       - vs Nginx Proxy Manager: getting-started/compare-npm.md

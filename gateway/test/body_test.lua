@@ -136,11 +136,11 @@ local body = require("corvus.body")
 local norm, params = body._normalise, body._parse_params
 body.set_signatures({ { id = "marker", pattern = "EVIL" } })
 
-local function inspect(b, ct)
+local function inspect(b, ct, skip)
   ngx.ctx = {}
   REQ.body = b
   ngx.var = { http_content_length = tostring(#b), content_length = tostring(#b), content_type = ct }
-  return body.inspect(1048576)
+  return body.inspect(1048576, skip)
 end
 
 local function lines(text)
@@ -343,7 +343,9 @@ eq(
 -- ---------------------------------------------------------------- read errors
 ngx.ctx = {}
 ngx.var = { http_content_length = "10", content_length = "2000000", content_type = "application/json" }
-eq(body.inspect(1048576), "skip:too_large", "too large body is skipped")
+local sig, too_large = body.inspect(1048576)
+eq(tostring(sig) .. ":" .. tostring(too_large), "nil:true", "body announced above the limit: not read, too large")
+eq(body.state(1048576), "too_large", "state of a body announced above the limit")
 ngx.ctx = {}
 ngx.var = { http_content_length = "10", content_length = "10", content_type = "application/json" }
 local saved = ngx.req.get_body_data
@@ -354,6 +356,21 @@ ngx.req.get_body_data = saved
 ngx.ctx = {}
 ngx.var = { http_content_length = "10", content_length = "10", content_type = "application/json", http_content_encoding = "gzip" }
 eq(body.inspect(1048576), "encoded", "compressed body")
+ngx.ctx = {}
+do
+  local got, _, dropped = body.inspect(1048576, { encoded = true })
+  eq(
+    tostring(got) .. ":" .. tostring(dropped),
+    "nil:encoded",
+    "a compressed body can be skipped (body:encoded), reported as left out"
+  )
+end
+ngx.ctx = {}
+ngx.req.get_body_data = function() return nil end
+ngx.req.get_body_file = function() return "/nonexistent/corvus-body" end
+ngx.var = { http_content_length = "10", content_length = "10", content_type = "application/json" }
+eq(body.inspect(1048576, { unreadable = true }), "unreadable", "an unreadable body is never skipped")
+ngx.req.get_body_data = saved
 
 -- ---------------------------------------------------------------- JSON the decoder refuses
 -- a UTF-8 byte order mark is skipped, as parsers do
@@ -415,6 +432,250 @@ body.set_signatures({ { id = "heavy", pattern = "LIMIT" }, { id = "marker", patt
 eq(inspect('{"a":"fine"}', "application/json"), "regex-error", "signature not evaluated")
 eq(inspect('{"a":"EVIL"}', "application/json"), "marker", "a later signature still matches")
 eq(body.UNINSPECTED["regex-error"], true, "regex error counts as not inspected")
+body.set_signatures({ { id = "marker", pattern = "EVIL" } })
+
+-- ---------------------------------------------------------------- arguments (http.body_arg)
+local function bargs(b, ct)
+  ngx.ctx = {}
+  REQ.body = b
+  ngx.var = { http_content_length = tostring(#b), content_length = tostring(#b), content_type = ct }
+  return body.args(1048576)
+end
+local function arg(b, ct, name)
+  local m = bargs(b, ct)
+  local l = m and m[name]
+  return l and table.concat(l, "|") or nil
+end
+local FORM = "application/x-www-form-urlencoded"
+-- wp2shell in a POST body: PHP fills $_POST, WordPress reads rest_route from it
+eq(arg("rest_route=/batch/v1", FORM, "rest_route"), "/batch/v1", "form argument")
+eq(arg("rest.route=%2Fbatch%2Fv1", FORM, "rest_route"), "/batch/v1", "form: PHP name, decoded value")
+eq(arg("rest%5Froute=/%62atch/v1&x=1", FORM, "rest_route"), "/batch/v1", "form: encoded name and value")
+eq(arg("a=%2541", FORM, "a"), "%41", "form values decoded once, as PHP")
+eq(arg("a=1&a=2", FORM, "a"), "1|2", "form: every occurrence")
+eq(
+  arg(mp("XX", { 'Content-Disposition: form-data; name="rest.route"\r\n\r\n/batch/v1' }), MP .. "XX", "rest_route"),
+  "/batch/v1",
+  "multipart field"
+)
+eq(
+  arg(mp("XX", { 'Content-Disposition: form-data; name="up"; filename="a.txt"\r\n\r\ndata' }), MP .. "XX", "up"),
+  nil,
+  "multipart file parts are not arguments"
+)
+eq(
+  arg('{"action":"assets/generate-transform","n":3,"o":{"x":"y"}}', "application/json", "action"),
+  "assets/generate-transform",
+  "JSON top-level member"
+)
+eq(arg('{"n":3}', "application/json", "n"), "3", "JSON number")
+eq(arg('{"o":{"x":"y"}}', "application/json", "x"), nil, "nested JSON members are not arguments")
+eq(arg("rest_route=/batch/v1", "text/plain", "rest_route"), nil, "other types have no arguments")
+-- PHP selects the form parser by the type up to ";", "," or a space, and reads multipart
+-- bodies more leniently than RFC 7578: arguments it reads must be seen here too
+eq(arg("rest_route=/batch/v1", FORM .. ",text/plain", "rest_route"), "/batch/v1", "form type with a comma (PHP)")
+eq(arg("rest_route=/batch/v1", FORM .. " x", "rest_route"), "/batch/v1", "form type with a space (PHP)")
+eq(
+  arg(
+    mp("XX", { 'Content-Disposition: form-data; name="rest_route"\r\n\r\n/batch/v1' }),
+    "multipart/form-data, boundary=XX",
+    "rest_route"
+  ),
+  "/batch/v1",
+  "multipart type with a comma (PHP)"
+)
+eq(
+  arg(
+    mp("FAKE", { "Content-Disposition: form-data; name='rest_route'\r\n\r\n/batch/v1" }),
+    MP .. "REAL; xboundary=FAKE",
+    "rest_route"
+  ),
+  nil,
+  "RFC boundary REAL: no such part"
+)
+eq(
+  arg(
+    mp("FAKE", { "Content-Disposition: form-data; name='rest_route'\r\n\r\n/batch/v1" }),
+    "multipart/form-data; xboundary=FAKE; boundary=REAL",
+    "rest_route"
+  ),
+  "/batch/v1",
+  "PHP's boundary (first 'boundary' text) is read too"
+)
+eq(
+  arg(
+    mp("XX", { 'Content-Disposition: form-data; name="a"\r\n\r\n1' })
+      .. mp("XX", { 'Content-Disposition: form-data;\r\n name="rest_route"\r\n\r\n/batch/v1' }),
+    MP .. "XX",
+    "rest_route"
+  ),
+  "/batch/v1",
+  "folded header in a part after the close delimiter (PHP)"
+)
+eq(
+  arg(mp("XX", { 'Content-Disposition: form-data; name="rest_route"\r\n\r\n/batch/v1' }), MP .. "XX", "rest_route"),
+  "/batch/v1",
+  "a field read by both parsers is listed once"
+)
+-- a long Content-Disposition parameter with white space inside is parsed in linear time
+local t0 = os.clock()
+arg(mp("XX", { "Content-Disposition: form-data; name=a" .. string.rep(" ", 300000) .. "b\r\n\r\n1" }), MP .. "XX", "a")
+eq(os.clock() - t0 < T.seconds(1), true, "long disposition parameter is cheap")
+eq(next(bargs("", FORM)), nil, "empty body")
+bargs("a=1", FORM)
+ngx.ctx = {}
+local none, why = body.args(2)
+eq(none, nil, "body above the limit: no arguments")
+eq(why, "too_large", "reason")
+
+-- ---------------------------------------------------------------- bodies above the limit
+-- A body without a Content-Length is read by nginx anyway: its first max bytes are
+-- inspected, and it is reported as too large.
+local function inspect_chunked(b, ct, max)
+  ngx.ctx = {}
+  REQ.body = b
+  ngx.var = { http_transfer_encoding = "chunked", content_type = ct }
+  local s1, s2 = body.inspect(max)
+  return tostring(s1) .. ":" .. tostring(s2)
+end
+eq(
+  inspect_chunked('{"a":"EVIL","pad":"' .. string.rep("x", 100) .. '"}', "application/json", 32),
+  "marker:true",
+  "signature in the start"
+)
+eq(
+  inspect_chunked('{"a":"fine","pad":"' .. string.rep("x", 100) .. 'EVIL"}', "application/json", 32),
+  "nil:true",
+  "past the limit: not seen"
+)
+eq(
+  inspect_chunked(
+    mp("XX", { field, 'Content-Disposition: form-data; name="g"\r\n\r\n' .. string.rep("y", 200) }),
+    MP .. "XX",
+    120
+  ),
+  "marker:true",
+  "multipart cut at the limit: no anomaly for the missing close delimiter"
+)
+eq(inspect_chunked('{"a":"fine"}', "application/json", 1024), "nil:false", "body within the limit")
+eq(body.state(1024), "complete", "state of an inspected body")
+inspect_chunked('{"a":"fine","b":"' .. string.rep("x", 100) .. '"}', "application/json", 32)
+eq(body.state(32), "too_large", "state of a body read past the limit")
+inspect_chunked("", "application/json", 32)
+eq(body.state(32), "none", "state without a body")
+inspect_chunked('{"a":"fine"} x', "application/json", 1024)
+eq(body.state(1024), "uninspectable", "state of json the decoder refuses")
+inspect_chunked(mp("XX", { field }, false), MP .. "XX", 1024)
+eq(body.state(1024), "uninspectable", "state of malformed multipart")
+ngx.ctx = {}
+ngx.var = { http_content_length = "10", content_length = "10", content_type = "application/json", http_content_encoding = "gzip" }
+eq(body.state(1048576), "uninspectable", "state of a compressed body")
+
+-- ---------------------------------------------------------------- repeated JSON keys
+-- The decoder keeps the last value of a repeated key; other parsers keep the first.
+eq(inspect('{"a":"EVIL","a":"fine"}', "application/json"), "marker", "first of two repeated keys")
+eq(inspect('{"a":"EV\\u0049L","a":"fine"}', "application/json"), "marker", "escaped first value of a repeated key")
+eq(inspect('{"o":{"k":"EVIL","k":1}}', "application/json"), "marker", "repeated key in a nested object")
+eq(
+  inspect(mp("XX", { 'Content-Disposition: form-data; name="0"\r\n\r\n{"k":"EVIL","k":"x"}' }), MP .. "XX"),
+  "marker",
+  "repeated key in JSON inside a multipart field"
+)
+eq(inspect('{"a":"fine","b":["x","y"]}', "application/json"), nil, "clean json with arrays")
+text = norm('{"a":"x","a":"x","b":"\\u00e9"}', "application/json")
+local count = 0
+for l in (text .. "\n"):gmatch("(.-)\n") do
+  if l == "x" then count = count + 1 end
+end
+eq(count, 1, "string tokens already seen are not added again")
+eq(lines(text)["\195\169"], true, "string token escapes decoded as UTF-8")
+
+-- ---------------------------------------------------------------- multipart encodings and files
+body.set_signatures({ { id = "log4shell", pattern = "JNDI" }, { id = "marker", pattern = "EVIL" } })
+local function filepart(content, extra)
+  return mp("XX", { 'Content-Disposition: form-data; name="f"; filename="a.txt"\r\n' .. (extra or "") .. "\r\n" .. content })
+end
+eq(inspect(filepart("start JNDI"), MP .. "XX"), "log4shell", "file signature in the start of a file")
+eq(inspect(filepart("EVIL"), MP .. "XX"), nil, "other signatures do not look at file contents")
+eq(inspect(filepart(string.rep("x", body.FILE_PREFIX) .. "JNDI"), MP .. "XX"), nil, "only the start of a file is read")
+eq(
+  inspect(filepart(ngx.encode_base64("JNDI"), "Content-Transfer-Encoding: base64\r\n"), MP .. "XX"),
+  "log4shell",
+  "base64 file part decoded"
+)
+local function cte(enc, content)
+  return mp("XX", { 'Content-Disposition: form-data; name="f"\r\nContent-Transfer-Encoding: ' .. enc .. "\r\n\r\n" .. content })
+end
+eq(inspect(cte("base64", ngx.encode_base64("a EVIL b")), MP .. "XX"), "marker", "base64 field decoded")
+eq(inspect(cte("BASE64", ngx.encode_base64("a EVIL") .. "\r\n"), MP .. "XX"), "marker", "base64 with a line break")
+eq(inspect(cte("base64", (ngx.encode_base64("EVIL!"):gsub("=", ""))), MP .. "XX"), "marker", "base64 without padding")
+eq(inspect(cte("quoted-printable", "=45V=\r\nIL"), MP .. "XX"), "marker", "quoted-printable field decoded")
+eq(inspect(cte("8bit", "fine"), MP .. "XX"), nil, "other transfer encodings as sent")
+eq(
+  inspect(mp("XX", { 'Content-Disposition: form-data; name="x"\r\nContent-Type: text/xml\r\n\r\n<a>&#69;VIL</a>' }), MP .. "XX"),
+  "marker",
+  "character references in an XML part"
+)
+
+-- ---------------------------------------------------------------- XML character references
+eq(inspect("<a>&#69;&#x56;IL</a>", "application/xml"), "marker", "numeric character references")
+eq(inspect("<a>&amp;#69;VIL</a>", "text/xml"), "marker", "escaped character reference")
+eq(inspect("<a>&lt;EVIL&gt;</a>", "application/soap+xml"), "marker", "named entities")
+eq(inspect("<a>&#1114112;&#xZZ;fine &unknown;</a>", "text/xml"), nil, "invalid references kept")
+eq(inspect("<a>EV<![CDATA[]]>IL</a>", "application/xml"), "marker", "CDATA section splitting a value")
+eq(inspect("<a>EV<!-- x -->IL</a>", "text/xml"), "marker", "comment splitting a value")
+eq(inspect("<a>EV<![CdAtA[I]]>L</a>", "text/xml"), "marker", "CDATA content kept")
+eq(inspect("<a>&#69;VI&#x4c</a>", "text/xml"), "marker", "references without a semicolon")
+eq(lines(norm("<a>&#36abc</a>", "text/xml"))["<a>$abc</a>"], true, "a decimal reference followed by a hex letter")
+eq(inspect("<a>" .. string.rep("<!--", 50000) .. "</a>", "text/xml"), nil, "unterminated comments")
+eq(
+  inspect(
+    mp("XX", { 'Content-Disposition: form-data; name="x"\r\nContent-Type: application/xml\r\n\r\n<a>EV<![CDATA[]]>IL</a>' }),
+    MP .. "XX"
+  ),
+  "marker",
+  "CDATA in an XML part"
+)
+text = norm("<a>&#xe9;</a>", "text/xml")
+eq(lines(text)["<a>\195\169</a>"], true, "references above ASCII as UTF-8")
+
+-- ---------------------------------------------------------------- request headers and cookies
+local HDR = {}
+ngx.req.get_headers = function() return HDR end
+local function headers(h)
+  HDR = h
+  return body.inspect_headers()
+end
+eq(headers({ ["user-agent"] = "Mozilla JNDI" }), "header:log4shell", "signature in a header")
+eq(headers({ ["x-forwarded-for"] = { "1.2.3.4", "EV%49L" } }), "header:marker", "percent-encoded value of a repeated header")
+eq(headers({ cookie = "a=1; b=EV%2549L" }), "header:marker", "double-encoded cookie value")
+eq(headers({ cookie = "EVIL=1" }), "header:marker", "cookie name")
+eq(headers({ ["user-agent"] = "Mozilla/5.0", cookie = "sid=abc" }), nil, "ordinary headers")
+eq(headers({}), nil, "no headers")
+body.set_signatures({ { id = "heavy", pattern = "LIMIT" } })
+eq(headers({ ["user-agent"] = "x" }), "regex-error", "signature not evaluated on headers")
+
+-- signatures left out by a skip rule are not matched; the others still are
+body.set_signatures({ { id = "first", pattern = "EVIL" }, { id = "second", pattern = "BAD" } })
+eq(inspect('{"a":"EVIL"}', "application/json", { first = true }), nil, "skipped signature")
+eq(inspect('{"a":"EVIL BAD"}', "application/json", { first = true }), "second", "other signatures still match")
+eq(
+  inspect('{"a":"b"}', "application/json; charset=utf-16", { ["unsupported-charset"] = true }),
+  "unsupported-charset",
+  "a body that cannot be inspected is never skipped"
+)
+eq(inspect('{"a":"b"}', "application/json; charset=utf-16", { first = true }), "unsupported-charset", "other results kept")
+-- a multipart anomaly is never skipped
+eq(inspect(mp("XX", { field }, false), MP .. "XX"), "multipart-anomaly", "malformed multipart")
+eq(
+  inspect(mp("XX", { field }, false), MP .. "XX", { ["multipart-anomaly"] = true }),
+  "multipart-anomaly",
+  "a skip list naming the anomaly does not let it through"
+)
+-- request headers and cookies: the same skip list
+HDR = { ["user-agent"] = "EVIL BAD" }
+eq(body.inspect_headers({ first = true }), "header:second", "skipped signature in a header")
+eq(body.inspect_headers({ first = true, second = true }), nil, "all signatures skipped in headers")
 body.set_signatures({ { id = "marker", pattern = "EVIL" } })
 
 T.done("body_test")

@@ -29,19 +29,35 @@ type Record struct {
 	RT float64 `json:"rt"` // request time (s)
 	IP string  `json:"ip"` // client address (after real-IP processing)
 	WR string  `json:"wr"` // access queue decision
-	X  string  `json:"x"`  // exploit rule matched (detect-only unless the host blocks)
+	X  string  `json:"x"`  // exploit rule matched (detect-only unless the host blocks); "exempt:<category>" when the host exempts it
 	RL string  `json:"rl"` // $limit_req_status
 	UA string  `json:"ua"`
 	R  string  `json:"r"`  // security rule match "<id>:<action>" ($corvus_rule; challenge, challenge_pass, challenge_fail for challenges)
 	CC string  `json:"cc"` // client country used by rules ($corvus_cc)
 	BD string  `json:"bd"` // body inspection "<signature>:<log|block>" ($corvus_body)
-	BN string  `json:"bn"` // "1" when the client address is banned ($corvus_ban)
+	BN string  `json:"bn"` // client state ($corvus_ban): BanBanned, BanUnverified or
 	// Traffic sources (source.go), absent from records before 1.6.0
 	RF string `json:"rf,omitempty"` // referrer origin: scheme://host[:port] only
 	US string `json:"us,omitempty"` // utm_source
 	UM string `json:"um,omitempty"` // utm_medium
 	UC string `json:"uc,omitempty"` // utm_campaign
+	// Appended fields (parse.go registry), absent from records before 1.11.0
+	RID string `json:"rid,omitempty"` // $request_id: the reference on block and challenge pages
+	// Security exceptions and skip rules the request used ($corvus_exc): "<flags>:<entries>",
+	// see ExcFlags.
+	EXC string `json:"exc,omitempty"`
 }
+
+// Values of the client state field ($corvus_ban).
+const (
+	// BanBanned: the client address is banned (refused before any other check). Any
+	// value other than BanUnverified counts as banned.
+	BanBanned = "1"
+	// BanUnverified: the host's "under attack" mode was active and the client had no
+	// pass (and no exemption): the request was challenged, or refused by an earlier check
+	// before the challenge. Gateways before this field value never send it.
+	BanUnverified = "c"
+)
 
 const (
 	fineStep    = 10 // seconds
@@ -53,12 +69,13 @@ const (
 	eventCap    = 500
 	pathMinutes = 60
 	pathCap     = 2000
-	ipCap       = 20000
+	ipCap       = 20000 // clients (ClientKey) with request counts per minute
 	srcStep     = 10    // seconds
 	srcSlots    = 360   // one hour
-	srcIPCap    = 20000 // client IPs tracked per slot
-	// client IPs tracked in all slots together: a client that changes its address with
-	// every request (an IPv6 /64 has plenty) could otherwise fill every slot of the hour
+	srcIPCap    = 20000 // clients (ClientKey) with detection counts per slot
+	// clients tracked in all slots together. When a limit is reached the clients with
+	// the fewest detections make room (pruneSources), so new addresses never push out
+	// a client that keeps attacking.
 	srcTotalCap = 200000
 	// per-host event counts (EventCounts): 10-second slots for the last hour (srcStep,
 	// srcSlots) and 5-minute slots for the last day, at most hostEvCap host and kind
@@ -96,7 +113,10 @@ type bucket struct {
 	count, s2, s3, s4, s5, blocked, queued int64
 	bytes                                  int64
 	banned                                 int64 // refused because the client is banned (part of blocked)
-	hist                                   [nLat]uint32
+	// from clients the active "under attack" challenge stops anyway (BN "c"), and those
+	// of them that were blocked
+	unverified, unverifiedBlocked int64
+	hist                          [nLat]uint32
 }
 
 func (b *bucket) add(r *Record, blocked bool) {
@@ -114,7 +134,13 @@ func (b *bucket) add(r *Record, blocked bool) {
 	if blocked {
 		b.blocked++
 	}
-	if r.BN != "" {
+	switch {
+	case r.BN == BanUnverified:
+		b.unverified++
+		if blocked {
+			b.unverifiedBlocked++
+		}
+	case r.BN != "":
 		b.banned++
 	}
 	if r.WR == "queue" {
@@ -134,6 +160,8 @@ func (b *bucket) merge(o *bucket) {
 	b.s5 += o.s5
 	b.blocked += o.blocked
 	b.banned += o.banned
+	b.unverified += o.unverified
+	b.unverifiedBlocked += o.unverifiedBlocked
 	b.queued += o.queued
 	b.bytes += o.bytes
 	for i := range b.hist {
@@ -221,17 +249,50 @@ type LogLine struct {
 	UTMSrc string  `json:"utm_source,omitempty"`
 	UTMMed string  `json:"utm_medium,omitempty"`
 	UTMCmp string  `json:"utm_campaign,omitempty"`
+	// Fields of the record the console shows in the row detail (1.11.0). Rule is the
+	// attack-pattern category, kept under its old name; Exploit carries the same value.
+	Exploit string `json:"exploit,omitempty"`  // attack-pattern category ("exempt:<category>" when exempt)
+	Body    string `json:"body,omitempty"`     // body inspection "<signature>:<log|block>"
+	RL      string `json:"rl,omitempty"`       // $limit_req_status
+	SecRule string `json:"sec_rule,omitempty"` // security rule "<id>:<action>", login page outcome
+	Ban     string `json:"ban,omitempty"`      // client state ($corvus_ban)
+	RID     string `json:"rid,omitempty"`      // request id: the reference on block and challenge pages
+	EXC     string `json:"exc,omitempty"`      // security exceptions and skip rules used (Record.EXC)
 }
 
 // Line returns the record as shown in the request log.
 func (r *Record) Line() LogLine {
 	l := LogLine{TS: r.T, Host: r.H, Method: r.M, Path: r.U, Status: r.S, RTms: math.Round(r.RT*10000) / 10, Bytes: r.B, IP: r.IP,
-		WR: r.WR, UA: r.UA, Rule: r.X, Ref: r.RF, UTMSrc: r.US, UTMMed: r.UM, UTMCmp: r.UC}
+		WR: r.WR, UA: r.UA, Rule: r.X, Ref: r.RF, UTMSrc: r.US, UTMMed: r.UM, UTMCmp: r.UC,
+		Exploit: r.X, Body: r.BD, RL: r.RL, SecRule: r.R, Ban: r.BN, RID: r.RID, EXC: r.EXC}
 	if l.WR == "-" {
 		l.WR = ""
 	}
+	if l.RL == "-" {
+		l.RL = ""
+	}
 	return l
 }
+
+// ExcFlags returns the flags of the exceptions field ("<flags>:<entries>"): a subset of
+// "a" (autoban), "b" (body not read), "c" (challenge skipped), "r" (rate limits), "w"
+// (access queue). Empty when the request used no exception or skip rule.
+func ExcFlags(exc string) string {
+	f, _, ok := strings.Cut(exc, ":")
+	if !ok {
+		return ""
+	}
+	for i := 0; i < len(f); i++ {
+		if f[i] < 'a' || f[i] > 'z' {
+			return ""
+		}
+	}
+	return f
+}
+
+// autobanSkipped reports whether a security exception told Corvus not to count the
+// request toward automatic bans, scanner detection and security alerts ("autoban").
+func (r *Record) autobanSkipped() bool { return strings.Contains(ExcFlags(r.EXC), "a") }
 
 // Event is an aggregated notable occurrence (merged per kind/host/path/ip per minute).
 type Event struct {
@@ -260,10 +321,16 @@ type Collector struct {
 	// event counts per client IP in 10-second slots, for automatic bans and alerts:
 	// unlike the display ring above (eventCap entries), it keeps the full hour during a
 	// wide attack
-	src     [srcSlots]srcSlot
-	srcN    int // client IPs in all slots together (at most srcTotalCap)
-	started time.Time
-	dropped int64
+	src  [srcSlots]srcSlot
+	srcN int // client keys in all slots together (at most srcTotalCap)
+	// per-client entries dropped to make room (src and the per-minute ipst) and when
+	// that was last logged
+	srcEvicted  int64
+	evictWarned time.Time
+	started     time.Time
+	dropped     int64
+
+	drops logDrops // access log records the gateway could not deliver (logdrops.go)
 
 	// event counts per host and kind, for the host alerts (EventCounts): like src, they
 	// keep every event during a wide attack, which the display ring cannot
@@ -280,6 +347,7 @@ type Collector struct {
 	rulePos    int
 
 	counters map[string]*hostCounters // monotonic, for /metrics (counters.go)
+	clients  map[string]*clientRing   // distinct clients of the tracked hosts (clients.go)
 	// scanSkip (nil = none) reports whether a 4xx response on host (the proxy host's
 	// first domain) and path is left out of the per-IP scanner count; set by the
 	// automatic bans settings (SetScanSkip).
@@ -344,6 +412,13 @@ func (c *Collector) Ingest(msg []byte) {
 	}
 }
 
+// ExploitExemptPrefix starts the exploit field of a request that matched an attack-pattern
+// category its proxy host exempts for the path.
+const ExploitExemptPrefix = "exempt:"
+
+// banned reports whether the client was refused because it is banned.
+func (r *Record) banned() bool { return r.BN != "" && r.BN != BanUnverified }
+
 // classify returns whether the gateway blocked the request and every notable
 // event kind it represents (a request can, e.g., match an exploit rule and a
 // dry-run rate limit at the same time).
@@ -355,7 +430,7 @@ func classify(r *Record) (blocked bool, kinds []string) {
 	case r.RL == "REJECTED_DRY_RUN":
 		kinds = append(kinds, "rate_limit_dry_run")
 	}
-	if r.BN != "" {
+	if r.banned() {
 		// refused before any other check: count it only as a ban hit, so banned
 		// clients do not keep re-triggering detections and alerts
 		return true, []string{"banned"}
@@ -388,7 +463,9 @@ func classify(r *Record) (blocked bool, kinds []string) {
 	if k, ok := loginKind(r.R); ok {
 		kinds = append(kinds, k)
 	}
-	if r.X != "" {
+	// "exempt:<category>": the request matched an attack pattern the host exempts for
+	// its path (gateway corvus/rules.lua). Logged with the request, but not a detection.
+	if r.X != "" && !strings.HasPrefix(r.X, ExploitExemptPrefix) {
 		if r.S == 403 {
 			blocked = true
 			kinds = append(kinds, "blocked_exploit")
@@ -404,6 +481,18 @@ func classify(r *Record) (blocked bool, kinds []string) {
 	}
 	if r.S >= 500 {
 		kinds = append(kinds, "server_error")
+	}
+	if r.autobanSkipped() {
+		// an "autoban" exception: no detection is counted against the client (automatic
+		// bans, attack-source and scanner alerts); the refusal itself still counts as
+		// blocked in the request statistics
+		kept := kinds[:0]
+		for _, k := range kinds {
+			if !slices.Contains(SourceKinds, k) {
+				kept = append(kept, k)
+			}
+		}
+		kinds = kept
 	}
 	return blocked, kinds
 }
@@ -455,11 +544,15 @@ func (c *Collector) Add(r *Record) {
 	if r.H == "" {
 		r.H = "_"
 	}
+	r.IP = clientAddr(r.IP)
 	if len(r.U) > 200 {
 		r.U = r.U[:200]
 	}
 	if len(r.UA) > 300 {
 		r.UA = r.UA[:300]
+	}
+	if len(r.EXC) > 300 { // the gateway caps it near 140 bytes
+		r.EXC = r.EXC[:300]
 	}
 	if r.RF != "" {
 		r.RF = ReferrerOrigin(r.RF)
@@ -492,6 +585,7 @@ func (c *Collector) Add(r *Record) {
 		}
 	}
 	hs.add(ts, r, blocked)
+	c.countClient(ts, r, blocked)
 	c.count(r, kinds)
 
 	// per-minute paths & unique IPs
@@ -527,18 +621,27 @@ func (c *Collector) Add(r *Record) {
 		}
 		hm[r.IP] = struct{}{}
 	}
-	st := m.ipst[r.IP]
-	if st == nil && len(m.ipst) < ipCap {
-		st = &ipStat{}
-		m.ipst[r.IP] = st
+	// request counts per client key (scanner detection): when the minute is full, the
+	// clients with the fewest requests make room
+	ck := ClientKey(r.IP)
+	if ck == "" {
+		ck = r.IP
 	}
-	if st != nil {
-		st.n++
-		if r.S >= 400 && r.S < 500 && !isChallenge(r) && r.BN == "" && (c.scanSkip == nil || !c.scanSkip(r.H, r.U)) {
-			st.s4++ // scanner detection: challenge pages and excluded hosts/paths are not counted
+	st := m.ipst[ck]
+	if st == nil {
+		if len(m.ipst) >= ipCap {
+			c.pruneIPStats(m, time.Now())
 		}
-		st.host = r.H
+		st = &ipStat{}
+		m.ipst[ck] = st
 	}
+	st.n++
+	if r.S >= 400 && r.S < 500 && !isChallenge(r) && !r.banned() && !r.autobanSkipped() && (c.scanSkip == nil || !c.scanSkip(r.H, r.U)) {
+		// scanner detection: challenge pages, excluded hosts/paths and requests with an
+		// "autoban" exception are not counted
+		st.s4++
+	}
+	st.host = r.H
 
 	// recent log ring
 	line := r.Line()
@@ -862,7 +965,7 @@ func (c *Collector) TopPaths(rangeName, host string, limit int, now time.Time) [
 type LogQuery struct {
 	Host   string
 	Status string // "2xx".."5xx" or an exact code
-	Q      string // substring of path, IP, referrer origin or a UTM value
+	Q      string // substring of path, IP, referrer origin or a UTM value; a request id matches exactly
 	Limit  int
 }
 
@@ -901,9 +1004,38 @@ func (c *Collector) Logs(q LogQuery) []LogLine {
 	return out
 }
 
+// IsRequestID reports whether q has the form of a request id (32 lowercase hex digits,
+// as block and challenge pages show it).
+func IsRequestID(q string) bool { return requestID([]byte(q)) != "" }
+
+// matches: a request id matches that request only; anything else is a substring of the
+// path, IP, referrer origin or a UTM value.
 func (l *LogLine) matches(q string) bool {
+	if IsRequestID(q) {
+		return l.RID == q
+	}
 	return strings.Contains(l.Path, q) || strings.Contains(l.IP, q) || strings.Contains(l.Ref, q) ||
 		strings.Contains(l.UTMSrc, q) || strings.Contains(l.UTMMed, q) || strings.Contains(l.UTMCmp, q)
+}
+
+// FindRequest returns the request with this id from the recent log buffer (IP masked
+// when the setting asks for it).
+func (c *Collector) FindRequest(rid string) (LogLine, bool) {
+	if !IsRequestID(rid) {
+		return LogLine{}, false
+	}
+	mask := c.MaskIPs != nil && c.MaskIPs()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := range c.logs {
+		if l := c.logs[i]; l.RID == rid {
+			if mask {
+				l.IP = MaskIP(l.IP)
+			}
+			return l, true
+		}
+	}
+	return LogLine{}, false
 }
 
 func statusMatch(code int, f string) bool {
@@ -1040,7 +1172,8 @@ type IPActivity struct {
 	Host           string // most recent host
 }
 
-// IPCounts returns per-IP request and 4xx counts over the last d (minute resolution).
+// IPCounts returns request and 4xx counts per client key (ClientKey: IPv4 address or
+// IPv6 /64) over the last d (minute resolution).
 func (c *Collector) IPCounts(d time.Duration, now time.Time) map[string]IPActivity {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1069,8 +1202,8 @@ type SourceActivity struct {
 	Kinds map[string]bool
 }
 
-// EventsByIP sums event counts per client IP for the given kinds since t. Only
-// SourceKinds are counted per address.
+// EventsByIP sums event counts per client key (ClientKey: IPv4 address or IPv6 /64) for
+// the given kinds since t. Only SourceKinds are counted per client.
 func (c *Collector) EventsByIP(since time.Time, kinds ...string) map[string]*SourceActivity {
 	want := map[string]bool{}
 	for _, k := range kinds {
@@ -1108,36 +1241,6 @@ func (c *Collector) EventsByIP(since time.Time, kinds ...string) map[string]*Sou
 	return out
 }
 
-// Window sums the requests and blocked requests (blocks and rate limits) of host over
-// the complete 10-second buckets of the last d (rounded up to 10 s, at most 1 h); the
-// bucket still being filled is left out. secs is the time span covered.
-func (c *Collector) Window(host string, d time.Duration, now time.Time) (requests, blocked int64, secs int64) {
-	n := (int64(d.Seconds()) + fineStep - 1) / fineStep
-	if n < 1 {
-		n = 1
-	}
-	if n > fineSlots-1 {
-		n = fineSlots - 1
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	s := c.hosts[host]
-	if s == nil {
-		return 0, 0, n * fineStep
-	}
-	ts := now.Unix()
-	end := ts - ts%fineStep // start of the current, incomplete bucket
-	for start := end - n*fineStep; start < end; start += fineStep {
-		if b := &s.fine[(start/fineStep)%fineSlots]; b.start == start {
-			// banned clients are already refused at no cost: they must not keep a host
-			// in "under attack" mode for everyone else
-			requests += b.count - b.banned
-			blocked += b.blocked - b.banned
-		}
-	}
-	return requests, blocked, n * fineStep
-}
-
 // evictIdleHost makes room for a new host name (hosts renamed or removed keep their
 // series otherwise, and later hosts would only be counted as "(other)", invisible to
 // "under attack" auto mode): it drops the series idle for the longest time, if that is
@@ -1162,11 +1265,14 @@ func (c *Collector) evictIdleHost(now int64) bool {
 // above all "banned", which a refused client could produce without end.
 var SourceKinds = []string{"blocked_exploit", "exploit_detected", "blocked_rule", "blocked_body", "body_detected", "login_failed"}
 
-// countSource adds n events of kind from ip at unix time ts to the per-IP slots (caller
-// holds c.mu). Slots older than an hour are overwritten.
+// countSource adds n events of kind from ip at unix time ts to the per-client slots,
+// keyed by ClientKey (caller holds c.mu). Slots older than an hour are overwritten.
 func (c *Collector) countSource(ts int64, kind, host, ip string, n int64) {
 	if ip == "" || n <= 0 || !slices.Contains(SourceKinds, kind) {
 		return
+	}
+	if k := ClientKey(ip); k != "" {
+		ip = k
 	}
 	start := ts - ts%srcStep
 	b := &c.src[(start/srcStep)%srcSlots]
@@ -1189,7 +1295,7 @@ func (c *Collector) countSource(ts int64, kind, host, ip string, n int64) {
 			}
 		}
 		if len(b.ips) >= srcIPCap || c.srcN >= srcTotalCap {
-			return
+			c.pruneSources(b, time.Now())
 		}
 		a = &srcAct{kinds: map[string]int64{}, hosts: map[string]bool{}}
 		b.ips[ip] = a

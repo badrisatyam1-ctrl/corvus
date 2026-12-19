@@ -461,8 +461,10 @@ func TestZZHACME(t *testing.T) {
 
 	rec := &startRecorder{}
 	e.s.ACME = rec
+	m := e.must(422, "POST", "/api/certificates/acme", map[string]any{"domains": []string{"https://example.com"}, "email": "ops@example.com"})
+	zzhHasFieldMessage(t, m, "domains", "invalid_domain", "without http:// or https://")
 	e.must(400, "POST", "/api/certificates/acme", map[string]any{"domain": "x"})
-	m := e.must(422, "POST", "/api/certificates/acme", map[string]any{"domains": []string{" ", ""}, "email": "a@b"})
+	m = e.must(422, "POST", "/api/certificates/acme", map[string]any{"domains": []string{" ", ""}, "email": "a@b"})
 	zzhHasField(t, m, "domains", "required")
 	zzhHasField(t, m, "email", "invalid")
 	many := []string{}

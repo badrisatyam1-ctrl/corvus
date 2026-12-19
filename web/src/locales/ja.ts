@@ -24,7 +24,10 @@ import { pagesStrings } from "./ja/pages";
 import { consoleHostStrings } from "./ja/consolehost";
 import { challengeStrings } from "./ja/challenge";
 import { underAttackStrings } from "./ja/underattack";
+import { exceptionsStrings } from "./ja/exceptions";
 import { signinStrings } from "./ja/signin";
+import { inspectionStrings } from "./ja/inspection";
+import { signinSecStrings } from "./ja/signinsec";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
 import type { AuditLabels } from "../lib/audit";
@@ -84,6 +87,7 @@ export const ja: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "アクセスキューがありません", noRoomsDesc: "アクセスキューを作成すると、ここにリアルタイムの状態が表示されます。",
   systemHealth: "システムの状態", controlPlane: "コントロールサーバー",
   redisDown: "キャッシュDBに接続できません。アクセスキューは各自の障害時ポリシー（fail-open / fail-closed）に従って動作します。",
+  logDropsNote: "直近1時間にアクセスログ {n} 件を corvus-control に渡せませんでした。その中のセキュリティイベント（攻撃検知、ログイン失敗）は自動ブロックと通知に集計されていません。",
   cacheDb: "キャッシュDB",
   recentActivity: "最近のアクティビティ", noActivity: "アクティビティはまだありません", expiringCerts: "期限間近の証明書", noExpiring: "期限間近の証明書はありません",
   noExpiringDesc: "30 日以内に期限切れとなる証明書をここに表示します。", daysLeft: "残り {n} 日", expired: "期限切れ", manageCerts: "証明書を管理",
@@ -252,12 +256,13 @@ export const ja: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "証明書の発行失敗", ruled_acme_failed: "ACME による発行または更新が失敗したときに通知します。",
   rule_deploy_failed: "デプロイ失敗", ruled_deploy_failed: "ゲートウェイが生成された設定を拒否したときに通知します。",
   rule_login_failed: "管理者ログインの失敗", ruled_login_failed: "集計期間内のログイン失敗数がしきい値を超えたときに通知します。",
+  rule_log_dropped: "アクセスログの欠落", ruled_log_dropped: "ゲートウェイがアクセスログを corvus-control に渡せないときに通知します。その中のセキュリティイベントは自動ブロックや他の通知に集計されません。",
   thrl_error_rate: "5xx 率 ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "平均比", thrl_rate_limited: "ブロック数 ≥", thrl_exploit: "検知数 ≥",
   thrl_waitroom_queue: "待機人数 ≥", thrl_cert_expiry: "残り日数 ≤", thrl_login_failed: "失敗数 ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "5xx エラー率の急増 · {s}", alt_latency_p95: "レイテンシの悪化 · {s}", alt_traffic_spike: "トラフィック急増", alt_rate_limited: "レート制限の急増 · {s}", alt_exploit: "エクスプロイトの試行が増加 · {s}",
   alt_security_events: "セキュリティイベント増加 · {s}", alt_attack_source: "繰り返し攻撃する IP · {s}", alt_scan_suspect: "スキャナーの疑い · {s}", alt_waitroom_queue: "アクセスキューの待機 · {s}", alt_redis_down: "キャッシュDB切断",
-  alt_cert_expiry: "証明書の期限切れ間近 · {s}", alt_acme_failed: "証明書の発行・更新失敗 · {s}", alt_deploy_failed: "設定のデプロイが拒否されました · バージョン #{s}", alt_login_failed: "管理者ログインの失敗が続いています",
+  alt_cert_expiry: "証明書の期限切れ間近 · {s}", alt_acme_failed: "証明書の発行・更新失敗 · {s}", alt_deploy_failed: "設定のデプロイが拒否されました · バージョン #{s}", alt_login_failed: "管理者ログインの失敗が続いています", alt_log_dropped: "アクセスログの欠落",
   // users
   navUsers: "ユーザー", usersDesc: "コンソールにアクセスできるユーザーとその権限を管理します。",
   roleAdmin: "管理者", roleOperator: "オペレーター", roleViewer: "閲覧者",
@@ -299,13 +304,13 @@ export const ja: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "このルールを評価するプロキシホストです。", selectedHosts: "選択したホスト", manageIpLists: "IP リストを管理 →",
   condGroupN: "条件グループ {n}", addAndCond: "条件を追加（AND）", addOrGroup: "OR グループを追加", exprLimits: "最大 {g} グループ × 各 {c} 条件",
   connector: "条件の結合", connAnd: "AND", connOr: "OR",
-  condFieldN: "条件 {n} のフィールド", condOpN: "条件 {n} の演算子", condValueN: "条件 {n} の値", headerNameN: "条件 {n} のヘッダー名", removeCondN: "条件 {n} を削除",
+  condFieldN: "条件 {n} のフィールド", condOpN: "条件 {n} の演算子", condValueN: "条件 {n} の値", argNameN: "条件 {n} の引数名", headerNameN: "条件 {n} のヘッダー名", removeCondN: "条件 {n} を削除",
   noIpListsYet: "IP リストがありません", searchCountry: "国名またはコードを検索", tagLineHint: "値を入力して Enter キーを押してください",
   caseInsensitive: "大文字と小文字を区別しない", geoipMissingCond: "国データベースが利用できないため、この条件は現在一致しません。",
   fieldRequired: "必須", fixHighlighted: "強調表示された項目を修正して、再度保存してください。",
   errNoConditions: "条件を 1 つ以上追加してください", errTooManyGroups: "グループは最大 {n} 個です", errTooManyConds: "グループあたりの条件は最大 {n} 個です",
   errValueRequired: "値を入力してください", errOneValue: "この演算子に指定できる値は 1 つだけです", errTooManyValues: "値は最大 {n} 個です",
-  errValueTooLong: "各値は最大 {n} 文字です", errBadIp: "有効な IP または CIDR ではない値があります", errHeaderName: "有効なヘッダー名を入力してください",
+  errValueTooLong: "各値は最大 {n} 文字です", errBadIp: "有効な IP または CIDR ではない値があります", errArgName: "有効な引数名を入力してください（英数字、_ . - [ ]）", errHeaderName: "有効なヘッダー名を入力してください",
   errRegexTooLong: "正規表現は最大 {n} 文字です", errBadRegex: "正規表現が無効です", errHostsRequired: "ホストを 1 つ以上選択してください",
   rule: "ルール", country: "国", searchRuleEvents: "IP、パス、ホストを検索", noRuleEvents: "ルールイベントはありません",
   noRuleEventsDesc: "ルールに一致したリクエストが新しい順に表示されます。",
@@ -350,14 +355,17 @@ export const ja: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...consoleStrings,
 };
 
 export const jaRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "IP アドレス", "ip.country": "国", "http.host": "ホスト", "http.path": "パス", "http.query": "クエリ文字列",
-    "http.method": "メソッド", "http.user_agent": "User-Agent", "http.user_agent_list": "User-Agent リスト", "http.referer": "Referer", "http.header": "リクエストヘッダー", "http.body": "リクエストボディ", "http.scheme": "スキーム",
+    "ip.src": "IP アドレス", "ip.country": "国", "http.host": "ホスト", "http.path": "パス", "http.path_normalized": "パス (正規化)", "http.query": "クエリ文字列", "http.query_decoded": "クエリ文字列 (デコード済み)", "http.query_arg": "クエリ引数", "http.body_arg": "ボディ引数",
+    "http.method": "メソッド", "http.user_agent": "User-Agent", "http.user_agent_list": "User-Agent リスト", "http.referer": "Referer", "http.header": "リクエストヘッダー", "http.body": "リクエストボディ", "http.scheme": "スキーム", "http.body_state": "リクエストボディの検査状態",
   },
   op: {
     in: "次のいずれか", not_in: "次のいずれでもない", eq: "等しい", ne: "等しくない", contains: "含む", not_contains: "含まない",
@@ -373,7 +381,7 @@ export const jaAuditLabels: AuditLabels = {
   area: {
     proxy_host: "プロキシホスト", stream: "ストリーム", redirection_host: "リダイレクトホスト", waitroom: "アクセスキュー", certificate: "証明書", dns_credential: "DNS 認証情報", deploy: "デプロイ", auth: "認証", setup: "初期設定",
     rate_limit: "レート制限", access_list: "Basic 認証", security_rule: "セキュリティルール", ip_list: "IP リスト", geoip: "国データベース", settings: "設定", network: "ネットワーク", import: "インポート", mfa: "MFA", user: "アカウント", ban: "IP ブロック", autoban: "自動ブロック", sso: "SSO", token: "API トークン", alert_channel: "通知チャネル", alert_rules: "通知ルール", backup: "バックアップ", managed_rules: "マネージドルール", page: "ページ", retention: "データ保持", unknown_hosts: "不明なホスト",
-    traffic: "トラフィック", under_attack: "攻撃対応モード", signin_user: "サインインユーザー", signin_group: "サインインユーザーのグループ",
+    traffic: "トラフィック", under_attack: "攻撃対応モード", signin_user: "サインインユーザー", signin_group: "サインインユーザーのグループ", exception: "セキュリティ例外",
   },
   verb: {
     create: "作成", update: "更新", delete: "削除", upload: "アップロード", apply: "適用", rollback: "ロールバック", login: "サインイン", logout: "サインアウト",

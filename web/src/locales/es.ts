@@ -25,7 +25,10 @@ import { pagesStrings } from "./es/pages";
 import { consoleHostStrings } from "./es/consolehost";
 import { challengeStrings } from "./es/challenge";
 import { underAttackStrings } from "./es/underattack";
+import { exceptionsStrings } from "./es/exceptions";
 import { signinStrings } from "./es/signin";
+import { inspectionStrings } from "./es/inspection";
+import { signinSecStrings } from "./es/signinsec";
 import { backendTlsStrings } from "./es/backendtls";
 import type { ko } from "./ko";
 import type { RuleLabels } from "../lib/rules";
@@ -83,6 +86,7 @@ export const es: Partial<Record<keyof typeof ko, string>> = {
   noRooms: "No hay colas de acceso", noRoomsDesc: "Cree una cola de acceso para ver aquí su estado en vivo.",
   systemHealth: "Estado del sistema", controlPlane: "Servidor de control",
   redisDown: "No se puede conectar con la base de caché. Las colas de acceso aplican su propia política de fallo (fail-open / fail-closed).",
+  logDropsNote: "En la última hora no se pudieron entregar {n} registros de acceso a corvus-control. Sus eventos de seguridad (ataques detectados, inicios de sesión fallidos) no se contaron para los bloqueos automáticos ni las alertas.",
   cacheDb: "Base de caché",
   recentActivity: "Actividad reciente", noActivity: "Aún no hay actividad", expiringCerts: "Certificados por vencer", noExpiring: "Ningún certificado vence pronto",
   noExpiringDesc: "Se marcarán los certificados que venzan en los próximos 30 días.", daysLeft: "Quedan {n} días", expired: "Vencido", manageCerts: "Gestionar certificados",
@@ -251,12 +255,13 @@ export const es: Partial<Record<keyof typeof ko, string>> = {
   rule_acme_failed: "Error en la emisión del certificado", ruled_acme_failed: "Alerta cuando falla la emisión o renovación ACME.",
   rule_deploy_failed: "Error en la implementación", ruled_deploy_failed: "Alerta cuando el gateway rechaza la configuración generada.",
   rule_login_failed: "Inicios de sesión de administrador fallidos", ruled_login_failed: "Alerta cuando los inicios de sesión fallidos en la ventana superan el umbral.",
+  rule_log_dropped: "Registros de acceso perdidos", ruled_log_dropped: "Alerta cuando la puerta de enlace no puede entregar registros de acceso a corvus-control. Sus eventos de seguridad no cuentan para los bloqueos automáticos ni para las demás alertas.",
   thrl_error_rate: "Tasa 5xx ≥", thrl_latency_p95: "p95 ≥", thrl_traffic_spike: "vs. media", thrl_rate_limited: "Bloqueadas ≥", thrl_exploit: "Detectados ≥",
   thrl_waitroom_queue: "En espera ≥", thrl_cert_expiry: "Días restantes ≤", thrl_login_failed: "Fallos ≥",
   // active alert titles in the console language ({s}: host, IP, access queue, certificate, version)
   alt_error_rate: "Pico de la tasa de errores 5xx · {s}", alt_latency_p95: "Latencia degradada · {s}", alt_traffic_spike: "Pico de tráfico", alt_rate_limited: "Aumento de limitaciones de tasa · {s}", alt_exploit: "Aumento de intentos de exploit · {s}",
   alt_security_events: "Aumento de eventos de seguridad · {s}", alt_attack_source: "Ataques repetidos desde {s}", alt_scan_suspect: "Posible escáner · {s}", alt_waitroom_queue: "Espera en la cola de acceso · {s}", alt_redis_down: "Base de caché desconectada",
-  alt_cert_expiry: "Certificado por vencer · {s}", alt_acme_failed: "Error en la emisión/renovación del certificado · {s}", alt_deploy_failed: "Configuración rechazada · versión #{s}", alt_login_failed: "Inicios de sesión de administrador fallidos repetidos",
+  alt_cert_expiry: "Certificado por vencer · {s}", alt_acme_failed: "Error en la emisión/renovación del certificado · {s}", alt_deploy_failed: "Configuración rechazada · versión #{s}", alt_login_failed: "Inicios de sesión de administrador fallidos repetidos", alt_log_dropped: "Registros de acceso perdidos",
   // users
   navUsers: "Usuarios", usersDesc: "Gestione quién puede acceder a la consola y con qué permisos.",
   roleAdmin: "Administrador", roleOperator: "Operador", roleViewer: "Lector",
@@ -298,13 +303,13 @@ export const es: Partial<Record<keyof typeof ko, string>> = {
   scopeDesc: "Hosts proxy para los que se evalúa esta regla.", selectedHosts: "Hosts seleccionados", manageIpLists: "Gestionar listas de IP →",
   condGroupN: "Grupo de condiciones {n}", addAndCond: "Añadir condición (y)", addOrGroup: "Añadir grupo (o)", exprLimits: "Hasta {g} grupos × {c} condiciones cada uno",
   connector: "Conector de condiciones", connAnd: "Y", connOr: "O",
-  condFieldN: "Campo de la condición {n}", condOpN: "Operador de la condición {n}", condValueN: "Valor de la condición {n}", headerNameN: "Nombre de cabecera de la condición {n}", removeCondN: "Quitar condición {n}",
+  condFieldN: "Campo de la condición {n}", condOpN: "Operador de la condición {n}", condValueN: "Valor de la condición {n}", argNameN: "Nombre de argumento de la condición {n}", headerNameN: "Nombre de cabecera de la condición {n}", removeCondN: "Quitar condición {n}",
   noIpListsYet: "No hay listas de IP", searchCountry: "Buscar nombre o código de país", tagLineHint: "Escriba un valor y pulse Intro",
   caseInsensitive: "Ignorar mayúsculas y minúsculas", geoipMissingCond: "La base de datos de países no está disponible, por lo que esta condición nunca coincide por ahora.",
   fieldRequired: "Obligatorio", fixHighlighted: "Corrija los campos resaltados y vuelva a guardar.",
   errNoConditions: "Añada al menos una condición", errTooManyGroups: "Como máximo {n} grupos", errTooManyConds: "Como máximo {n} condiciones por grupo",
   errValueRequired: "Introduzca un valor", errOneValue: "Este operador admite un solo valor", errTooManyValues: "Como máximo {n} valores",
-  errValueTooLong: "Cada valor puede tener como máximo {n} caracteres", errBadIp: "Algunos valores no son IP o CIDR válidos", errHeaderName: "Introduzca un nombre de cabecera válido",
+  errValueTooLong: "Cada valor puede tener como máximo {n} caracteres", errBadIp: "Algunos valores no son IP o CIDR válidos", errArgName: "Introduzca un nombre de argumento válido (letras, dígitos, _ . - [ ])", errHeaderName: "Introduzca un nombre de cabecera válido",
   errRegexTooLong: "La expresión regular puede tener como máximo {n} caracteres", errBadRegex: "Expresión regular no válida", errHostsRequired: "Seleccione al menos un host",
   rule: "Regla", country: "País", searchRuleEvents: "Buscar IP, ruta o host", noRuleEvents: "No hay eventos de reglas",
   noRuleEventsDesc: "Las solicitudes que coinciden con una regla aparecen aquí, de la más reciente a la más antigua.",
@@ -349,7 +354,10 @@ export const es: Partial<Record<keyof typeof ko, string>> = {
   ...consoleHostStrings,
   ...challengeStrings,
   ...underAttackStrings,
+  ...exceptionsStrings,
   ...signinStrings,
+  ...inspectionStrings,
+  ...signinSecStrings,
   ...backendTlsStrings,
   ...consoleStrings,
   ...a11yStrings,
@@ -357,8 +365,8 @@ export const es: Partial<Record<keyof typeof ko, string>> = {
 
 export const esRuleLabels: RuleLabels = {
   field: {
-    "ip.src": "Dirección IP", "ip.country": "País", "http.host": "Host", "http.path": "Ruta", "http.query": "Cadena de consulta",
-    "http.method": "Método", "http.user_agent": "User-Agent", "http.user_agent_list": "Lista de User-Agent", "http.referer": "Referer", "http.header": "Cabecera de solicitud", "http.body": "Cuerpo de la solicitud", "http.scheme": "Esquema",
+    "ip.src": "Dirección IP", "ip.country": "País", "http.host": "Host", "http.path": "Ruta", "http.path_normalized": "Ruta (normalizada)", "http.query": "Cadena de consulta", "http.query_decoded": "Cadena de consulta (decodificada)", "http.query_arg": "Argumento de consulta", "http.body_arg": "Argumento del cuerpo",
+    "http.method": "Método", "http.user_agent": "User-Agent", "http.user_agent_list": "Lista de User-Agent", "http.referer": "Referer", "http.header": "Cabecera de solicitud", "http.body": "Cuerpo de la solicitud", "http.scheme": "Esquema", "http.body_state": "Estado de inspección del cuerpo",
   },
   op: {
     in: "está en", not_in: "no está en", eq: "es igual a", ne: "no es igual a", contains: "contiene", not_contains: "no contiene",
@@ -374,7 +382,7 @@ export const esAuditLabels: AuditLabels = {
   area: {
     proxy_host: "Host proxy", stream: "Stream", redirection_host: "Host de redirección", waitroom: "Cola de acceso", certificate: "Certificado", dns_credential: "Credencial DNS", deploy: "Implementación", auth: "Autenticación", setup: "Configuración inicial",
     rate_limit: "Límite de tasa", access_list: "Autenticación Basic", security_rule: "Regla de seguridad", ip_list: "Lista de IP", geoip: "Base de datos de países", settings: "Configuración", network: "Red", import: "Importación", mfa: "MFA", user: "Cuenta", ban: "Bloqueo de IP", autoban: "Bloqueo automático", sso: "SSO", token: "Token de API", alert_channel: "Canal de alertas", alert_rules: "Reglas de alerta", backup: "Copia de seguridad", managed_rules: "Reglas gestionadas", page: "Página", retention: "Retención de datos", unknown_hosts: "Hosts desconocidos",
-    traffic: "Tráfico", under_attack: "Modo «bajo ataque»", signin_user: "Usuario de acceso", signin_group: "Grupo de acceso",
+    traffic: "Tráfico", under_attack: "Modo «bajo ataque»", signin_user: "Usuario de acceso", signin_group: "Grupo de acceso", exception: "Excepción de seguridad",
   },
   verb: {
     create: "creado", update: "actualizado", delete: "eliminado", upload: "subido", apply: "aplicado", rollback: "revertido", login: "inicio de sesión", logout: "cierre de sesión",
